@@ -157,6 +157,8 @@ Any SVG injected in line with `set:html` is executable markup, not just an image
 
 Pages ship a strict Content-Security-Policy from `src/layouts/BaseLayout.astro`. `script-src` is `'none'` because the site sends no JavaScript; adding an Astro island or view transitions requires relaxing it to `'self'` in both the layout and `public/_headers`, which would otherwise break in the browser without failing the build. `form-action` is `'self'`: the site's feedback forms (`reportar.astro`, `OpinionHistoria.astro`) use Netlify Forms with a plain HTML POST, no JavaScript involved. See [ADR 0029](docs/adr/0029-formularios-de-feedback-con-netlify-forms.md) for why, and for why the same form still renders (with a visible notice) on the GitHub Pages build that has no Netlify backend to receive it.
 
+The workflows themselves are audited (ADR 0037, flow diagram in [docs/fabrica.svg](docs/fabrica.svg)): `ci.yml` runs zizmor and actionlint (exceptions, each with its reason, in `.github/zizmor.yml`) and reviews new dependencies. Workflows pass inputs to scripts through `env:`, never interpolated in `run:`, and a new workflow needs `timeout-minutes` and `persist-credentials: false` unless a script pushes with the checkout token.
+
 See [ADR 0004](docs/adr/0004-triaje-reportes-seguridad-github-pages.md) for the full security triage and [SECURITY.md](SECURITY.md) for how to report vulnerabilities.
 
 ## Testing Astro Components
