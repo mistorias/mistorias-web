@@ -57,8 +57,7 @@ const validBroadcastRecord = JSON.stringify({
       scheduledAt: "2026-10-20T19:05:00-05:00",
       publishedAt: "2026-10-20T19:05:12-05:00",
       text: "Texto enviado a Buffer.",
-      url: "https://mistorias.pe/historias/valid-story/?utm_source=instagram",
-      utmCampaign: "valid-story"
+      url: "https://mistorias.pe/historias/valid-story/?utm_source=instagram"
     }
   ]
 });
@@ -145,8 +144,7 @@ describe("assertStoryAssetFoldersAreValid", () => {
             scheduledAt: "2026-10-20T19:05:00-05:00",
             publishedAt: null,
             text: "Texto enviado a Buffer.",
-            url: "https://mistorias.pe/historias/valid-story/?utm_source=x",
-            utmCampaign: "valid-story"
+            url: "https://mistorias.pe/historias/valid-story/?utm_source=x"
           }
         ]
       })
@@ -202,6 +200,23 @@ describe("assertStoryAssetFoldersAreValid", () => {
       storiesDirectory,
       "valid-story",
       validBroadcastRecord.replace('"story":', '"html":"<script></script>","story":')
+    );
+
+    await expect(
+      assertStoryAssetFoldersAreValid(storiesDirectory)
+    ).rejects.toThrow(/difusion\.json no cumple el esquema/);
+  });
+
+  it("rechaza un difusion.json que todavía trae utmCampaign, un campo que el registro ya no tiene", async () => {
+    const storiesDirectory = await prepareStoriesDirectory();
+    await writeStory(storiesDirectory, "valid-story");
+    await writeBroadcastRecord(
+      storiesDirectory,
+      "valid-story",
+      validBroadcastRecord.replace(
+        '"url":"https://mistorias.pe/historias/valid-story/?utm_source=instagram"',
+        '"url":"https://mistorias.pe/historias/valid-story/?utm_source=instagram","utmCampaign":"valid-story"'
+      )
     );
 
     await expect(

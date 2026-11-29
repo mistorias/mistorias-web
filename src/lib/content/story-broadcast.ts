@@ -9,8 +9,7 @@ const broadcastPostSchema = z.strictObject({
   scheduledAt: z.iso.datetime({ offset: true }),
   publishedAt: z.iso.datetime({ offset: true }).nullable(),
   text: z.string().min(1),
-  url: z.url(),
-  utmCampaign: z.string().min(1)
+  url: z.url()
 });
 
 const broadcastRecordSchema = z.strictObject({
