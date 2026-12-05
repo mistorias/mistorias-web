@@ -35,7 +35,7 @@ Claude Code is configured with automated hooks (`.claude/settings.json`) to catc
 
 ⚠️ **Important:** These hooks run **only during Claude Code interactions**, not in your terminal's `git` commands. They gate Claude's own work, not manual git operations.
 
-The post-commit hook runs the test suite with coverage and the build; if either fails, the commit exists but cannot be pushed until fixed. The pre-push hook blocks pushes to `main`/`master`. Both are defined in `.claude/settings.json`.
+The post-commit hook runs the test suite with coverage and the build; if either fails, the commit exists but cannot be pushed until fixed. The pre-push hook blocks pushes to `main`/`master`, judged by where the push actually goes (explicit refspec, `cd`, `git -C`), not by the session's branch, and rejects only that call instead of stopping the session. Both are wired in `.claude/settings.json`; the pre-push logic lives in `.claude/hooks/block-push-to-main.mjs`, tested by `tests/block-push-to-main.spec.ts`.
 
 **Why:** Catches broken commits before Claude shares them, and keeps every commit a safe checkpoint (see [docs/STANDARDS.md](docs/STANDARDS.md#atomic-commits)); feature work goes through a PR.
 
