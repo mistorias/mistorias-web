@@ -1,6 +1,6 @@
 {
   "name": "mistorias-web",
-  "version": "1.13.1",
+  "version": "1.13.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,16 +16,16 @@
   "dependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/markdown-satteri": "0.4.10",
-    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/sitemap": "^3.7.7",
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
     "@fontsource-variable/lora": "^5.3.0",
-    "astro": "^7.4.13",
-    "sharp": "^0.35.5"
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@stryker-mutator/core": "^10.0.0",
     "@stryker-mutator/vitest-runner": "^10.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "4.1.11",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
