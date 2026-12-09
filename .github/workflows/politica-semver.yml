@@ -1,8 +1,8 @@
 name: Política SemVer
 
 # Check requerido `politica-semver` (ADR 0039). Decide si un PR del bot puede
-# fusionarse solo (subida none o patch, sin rutas protegidas) o espera a una
-# persona (minor, major, ruta protegida). Para PRs de personas y de Dependabot
+# fusionarse solo (subida patch, sin rutas protegidas) o espera a una
+# persona (none, minor, major, ruta protegida). Para PRs de personas y de Dependabot
 # pasa sin evaluar. Con el auto-merge activado, GitHub retiene el PR hasta que
 # este check pase; la aprobación de una persona sobre el último commit lo pasa.
 #

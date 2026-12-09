@@ -86,7 +86,7 @@ describe("evaluateMergePolicy: quién", () => {
 
 describe("evaluateMergePolicy: la subida", () => {
   it.each([
-    ["none", "docs: aclarar el ADR", ["docs/adr/0001.md"], false],
+    ["none", "docs: aclarar el ADR", ["docs/adr/0001.md"], true],
     ["patch", "fix: foco visible", ["src/styles/base.css"], false],
     ["minor", "feat: cuadro de diálogo", ["src/styles/base.css"], true],
     ["major", "feat!: cambia las rutas", ["src/lib/routes.ts"], true]
@@ -98,6 +98,30 @@ describe("evaluateMergePolicy: la subida", () => {
     expect(result.bump).toBe(bump);
     expect(result.needsHuman).toBe(needsHuman);
     expect(result.pass).toBe(!needsHuman);
+  });
+
+  it("un cambio que no llega a los lectores pide a una persona, y lo dice", () => {
+    const commits = [commit("test: más casos", ["tests/routes.spec.ts"])];
+    const files = [{ path: "tests/routes.spec.ts", status: "modified" as const }];
+    const result = evaluateMergePolicy(input({ title: "test: más casos", commits, files }));
+
+    expect(result.bump).toBe("none");
+    expect(result.pass).toBe(false);
+    expect(result.reasons[0]).toContain("La subida es none");
+  });
+
+  it("borrar una prueba pide a una persona aunque el título diga fix", () => {
+    const commits = [commit("fix: limpiar pruebas", ["tests/routes.spec.ts"])];
+    const files = [{ path: "tests/routes.spec.ts", status: "removed" as const }];
+
+    expect(evaluateMergePolicy(input({ title: "fix: limpiar pruebas", commits, files })).pass).toBe(false);
+  });
+
+  it("un título docs que toca código sigue siendo none y pide a una persona", () => {
+    const commits = [commit("docs: aclarar", ["src/pages/index.astro"])];
+    const files = [{ path: "src/pages/index.astro", status: "modified" as const }];
+
+    expect(evaluateMergePolicy(input({ title: "docs: aclarar", commits, files })).pass).toBe(false);
   });
 
   it("toma la mayor entre el título y los commits", () => {
@@ -242,12 +266,13 @@ describe("evaluateMergePolicy: rollback", () => {
     expect(run("This reverts commit ddddddd4444.", published).pass).toBe(false);
   });
 
-  it("un revert que solo toca documentación no necesita encontrar el original", () => {
+  it("un revert que solo toca documentación no necesita encontrar el original, pero lo revisa una persona por ser none", () => {
     const docs = commit("revert: quitar nota", ["docs/a.md"], "", "eeeeeee5555");
     const result = evaluateMergePolicy(
       input({ title: "revert: quitar nota", commits: [docs], files: [{ path: "docs/a.md", status: "modified" }] })
     );
 
-    expect(result).toMatchObject({ bump: "none", pass: true });
+    expect(result).toMatchObject({ bump: "none", pass: false });
+    expect(result.reasons.some((reason) => reason.includes("revierte un commit que no se encontró"))).toBe(false);
   });
 });

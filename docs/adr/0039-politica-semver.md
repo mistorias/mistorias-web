@@ -33,7 +33,17 @@ Un PR del bot **espera a una persona** si:
 - trae commits que no son del bot, o no se puede clasificar (ante la duda,
   decide una persona).
 
-Si no, con la subida en `none` o `patch`, se fusiona sola.
+Solo se fusiona sola una subida **`patch`** sin nada de lo anterior.
+
+**`none` también pide a una persona.** `none` es lo que no llega a los lectores
+(pruebas, documentos, configuración), y eso no lo hace inofensivo: ahí viven las
+barreras del propio pipeline. Un PR del bot que borra o debilita una prueba para
+ponerse en verde, o que reescribe un documento que guía a los agentes, es `none`.
+Además, el tipo del commit no decide: un título `docs:` que toca `src/` sigue
+siendo `none`, y por eso mismo lo revisa una persona. Que `none` espere a una
+persona cuesta poco, porque los PRs de una funcionalidad o de una corrección
+traen sus pruebas y sus documentos junto al código y ya se clasifican por lo más
+alto; un PR de solo pruebas o de solo documentos es raro.
 
 La aprobación vale si es de `OWNER` o `MEMBER`, no del bot, y **sobre el último
 commit**: empujar de nuevo la invalida. Con el auto-merge activado, GitHub retiene
