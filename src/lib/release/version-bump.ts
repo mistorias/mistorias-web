@@ -82,10 +82,11 @@ export function classifyCommit(commit: Commit, lookup?: CommitLookup): Bump | nu
 }
 
 /**
- * Revertir deshace lo mismo que el commit original, al revés: si el original
- * agregó una funcionalidad (minor), revertirlo la quita y el sitio cambia en la
- * misma medida. La subida de un revert es entonces la de los commits que
- * revierte, no la de su tipo. Devuelve `undefined` si no declara qué revierte o
+ * Un revert hereda la subida de lo que revierte, con una excepción: revertir un
+ * cambio `minor` o `major` es **major**. Una funcionalidad ya publicada es algo
+ * que alguien pudo usar; quitarla rompe ese uso, y eso es lo que SemVer llama un
+ * cambio mayor. Un revert de un `patch` sigue siendo `patch`: la aplicación
+ * conserva su funcionalidad. Devuelve `undefined` si no declara qué revierte o
  * si no se encuentra ninguno.
  */
 function bumpOfRevertedCommits(commit: Commit, lookup?: CommitLookup): Bump | undefined {
@@ -95,7 +96,8 @@ function bumpOfRevertedCommits(commit: Commit, lookup?: CommitLookup): Bump | un
   if (originals.length === 0) {
     return undefined;
   }
-  return highestBump(originals.map((original) => classifyCommit(original, lookup) ?? "patch"));
+  const inherited = highestBump(originals.map((original) => classifyCommit(original, lookup) ?? "patch"));
+  return inherited === "minor" || inherited === "major" ? "major" : inherited;
 }
 
 export function highestBump(bumps: readonly Bump[]): Bump {
