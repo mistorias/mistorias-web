@@ -86,6 +86,26 @@ es la bandera. Sin ella el check termina en verde con "La política SemVer no
 está configurada": así se puede fusionar y marcar como requerido sin bloquear
 ningún PR. Con ella, rige.
 
+### 5. Requisito: una política de eventos de Actions que permita `pull_request_target`
+
+Desde el 2 de diciembre de 2026, GitHub bloquea `pull_request_target` en repositorios
+públicos mientras la organización no cree una política de eventos de Actions que lo
+permita. Sin ella el workflow ni siquiera arranca: la corrida termina en
+`startup_failure` con "No jobs were run" y la anotación "GitHub restricts
+`pull_request_target` on public repositories by default". Pasó en mistorias-contenido,
+y pasará en mistorias-web con su primer PR.
+
+Se permite, en lugar de cambiar a `pull_request`, porque este es el caso para el que
+existe la excepción y cumple lo que la advertencia de GitHub pide: el workflow no
+hace checkout del código del PR ni lo ejecuta, su token es de solo lectura y no
+recibe secretos. Lo que hace un PR no confiable con un evento privilegiado es lo que
+aquí no ocurre.
+
+La política se crea en **ambos** repositorios (mistorias-web y mistorias-contenido),
+en la configuración de Actions de la organización o del repositorio. Es una decisión
+de seguridad de quien administra la organización, así que no se automatiza: si el
+alcance de la política permite limitarla a este workflow, mejor.
+
 ## Consecuencias
 
 - Los PRs del bot de versión y de contenido (`version/subir`, `contenido/actualizar`)
@@ -102,6 +122,7 @@ ningún PR. Con ella, rige.
 - **Aprobación obligatoria a nivel de ruleset.** Pediría una persona también para
   los PR de patch del bot, que es justo lo que se quiere evitar.
 - **Ejecutar la política con `pull_request`.** El PR podría editar el workflow o
-  el script y pasarse a sí mismo.
+  el script y pasarse a sí mismo. Es la salida que sugiere GitHub, pero aquí
+  quita la garantía que justifica el check (ver el punto 5).
 - **Verificar enlaces a las fuentes de las historias en CI.** Muchos sitios
   rechazan al bot aunque la noticia exista; da bloqueos falsos.
