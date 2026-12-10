@@ -52,13 +52,20 @@ el PR hasta que el check pase, así que la aprobación hace de clic.
 Usa el mismo clasificador que decide la versión (`classifyCommit`), así que la
 regla del merge y la del release no pueden divergir.
 
-### 2. Un revert hereda la subida de lo que revierte
+### 2. Un revert hereda la subida de lo que revierte, y revertir una funcionalidad es major
 
-Revertir una funcionalidad la quita del sitio: es minor, no patch. Solo es patch
-si la aplicación conserva su funcionalidad. Un revert se clasifica por el pie
-`This reverts commit <hash>`; si el original no se encuentra, decide una persona.
-Dentro de un mismo rango de release, una funcionalidad y su revert se anulan: la
-versión no sube por algo que nunca salió (`next-version.ts`).
+Un revert se clasifica por el pie `This reverts commit <hash>`: hereda la subida
+del commit que revierte. Si el original es un `patch`, el revert es `patch`: la
+aplicación conserva su funcionalidad.
+
+**Revertir un `minor` o un `major` es `major`.** Una funcionalidad ya publicada es
+algo que alguien pudo usar; quitarla rompe ese uso, y eso es lo que SemVer llama un
+cambio mayor. Que el original fuera `minor` no rebaja el revert: agregar es
+compatible, quitar no lo es.
+
+Si el original no se encuentra, decide una persona. Dentro de un mismo rango de
+release, una funcionalidad y su revert se anulan: la versión no sube por algo que
+nunca salió (`next-version.ts`).
 
 ### 3. Dónde corre
 
