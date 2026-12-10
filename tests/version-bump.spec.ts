@@ -143,13 +143,13 @@ describe("classifyCommit con revert", () => {
   });
   const lookup = (found: Commit) => (hash: string) => (found.hash.startsWith(hash) ? found : undefined);
 
-  it("revertir una funcionalidad es minor, no patch: el sitio pierde esa funcionalidad", () => {
+  it("revertir una funcionalidad es major: quien la usaba deja de poder hacerlo", () => {
     const result = classifyCommit(
       revert("This reverts commit aaaaaaa1111."),
       lookup(original("feat: cuadro de diálogo"))
     );
 
-    expect(result).toBe("minor");
+    expect(result).toBe("major");
   });
 
   it("revertir una corrección es patch", () => {
@@ -159,6 +159,16 @@ describe("classifyCommit con revert", () => {
     );
 
     expect(result).toBe("patch");
+  });
+
+  it("un revert que deshace una corrección y una funcionalidad a la vez es major", () => {
+    const fix: Commit = { hash: "ccccccc3333", subject: "fix: foco", body: "", paths: ["src/a.ts"] };
+    const feature = original("feat: cuadro de diálogo");
+    const both = (hash: string) => [fix, feature].find((candidate) => candidate.hash.startsWith(hash));
+
+    expect(
+      classifyCommit(revert("This reverts commit ccccccc3333.\n\nThis reverts commit aaaaaaa1111."), both)
+    ).toBe("major");
   });
 
   it("revertir un cambio mayor es mayor", () => {
@@ -216,7 +226,7 @@ describe("bumpForCommits con revert", () => {
   it("un revert de algo ya publicado hereda la subida del original, que se busca fuera del rango", () => {
     const published = (hash: string) => (feature.hash.startsWith(hash) ? feature : undefined);
 
-    expect(bumpForCommits([undo], published)).toBe("minor");
+    expect(bumpForCommits([undo], published)).toBe("major");
   });
 
   it("revertir una vez cada una de dos funcionalidades anula las dos parejas", () => {

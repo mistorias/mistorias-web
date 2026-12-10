@@ -218,10 +218,10 @@ describe("evaluateMergePolicy: rollback", () => {
     );
   const published = (hash: string) => (original.hash.startsWith(hash) ? original : undefined);
 
-  it("el rollback de una funcionalidad es minor y espera aprobación", () => {
+  it("el rollback de una funcionalidad es major y espera aprobación", () => {
     const result = run("This reverts commit aaaaaaa1111.", published);
 
-    expect(result).toMatchObject({ bump: "minor", pass: false });
+    expect(result).toMatchObject({ bump: "major", pass: false });
   });
 
   it("el rollback de una corrección se fusiona solo", () => {
