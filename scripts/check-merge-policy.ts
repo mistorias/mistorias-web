@@ -184,9 +184,7 @@ function report(markdown: string, pass: boolean): void {
 }
 
 
-try {
-  await main();
-} catch (error: unknown) {
+main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
-}
+});
