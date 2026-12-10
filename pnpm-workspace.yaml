@@ -22,6 +22,8 @@ overrides:
   nanoid@<3.3.17: '>=3.3.17 <4'
   postcss@<8.5.23: '>=8.5.23 <9'
   fast-uri@<3.1.9: '>=3.1.9 <4'
+  # Tres avisos moderados de css-what <8.1.0 (selectores muy anidados agotan la pila); llega por astro > svgo > css-select.
+  css-what@<8.1.0: '>=8.1.0 <9'
   http-cache-semantics@<4.3.0: '>=4.3.0 <5'
   source-map-js@<1.2.2: '>=1.2.2 <2'
   undici@>=8.0.0 <8.12.2: '>=8.12.2 <9'
