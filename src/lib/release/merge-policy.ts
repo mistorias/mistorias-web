@@ -95,6 +95,12 @@ export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
   if (bump === "minor" || bump === "major") {
     reasons.push(`La subida es ${bump}: una funcionalidad o un cambio mayor lo aprueba una persona.`);
   }
+  // `none` no es "sin riesgo": es lo que no llega a los lectores, y ahí viven las
+  // barreras del propio pipeline (las pruebas, los documentos que guían a los
+  // agentes). Solo un `patch` se fusiona solo.
+  if (bump === "none") {
+    reasons.push("La subida es none: un cambio que no llega a los lectores (pruebas, documentos, configuración) también lo revisa una persona.");
+  }
   if (protectedPaths.length > 0) {
     reasons.push(`Toca rutas protegidas: ${protectedPaths.join(", ")}.`);
   }
