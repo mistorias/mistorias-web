@@ -1,0 +1,158 @@
+# La fábrica: cómo llega un cambio al sitio
+
+Este documento explica el camino que sigue una historia o un cambio de código
+desde que alguien lo propone hasta que se publica, y qué reglas deciden
+cuándo ese camino avanza solo y cuándo espera a una persona. Las decisiones de
+detalle viven en los ADR que se enlazan; aquí está la vista de conjunto.
+
+## La idea en una analogía
+
+Es una línea de ensamblaje con estaciones de control. El operario (el bot)
+arma la pieza, las estaciones (los checks de CI) la miden, y el operario no
+tiene la llave del tablero: no puede cambiar umbrales, checks ni workflows sin
+que pase una persona. Lo pequeño y verificable avanza solo hasta el entorno de
+desarrollo. Lo que cambia lo que la lectora ve, o toca la propia línea, espera
+a alguien del equipo. Y producción se publica solo cuando una persona lo decide.
+
+## Dos entornos
+
+| Entorno | Dónde | Cómo se despliega | Quién lo decide |
+| --- | --- | --- | --- |
+| Desarrollo | GitHub Pages | Cada commit en `main` | Las reglas de fusión (abajo) |
+| Producción | Netlify (mistorias.pe) | Una etiqueta de versión (tag `v<versión>`) | Siempre una persona |
+
+Producción queda fuera del automatismo por costos: los despliegues a Netlify
+salen de una cuenta con créditos mensuales limitados, así que se hacen de forma
+planificada y cuándo hacerlos es criterio de quienes administran Mistorias. El
+tag es el único paso que la fábrica nunca da. El detalle está en
+[CLAUDE.md](../CLAUDE.md#who-merges-to-main-and-who-tags).
+
+## El mapa completo
+
+![Flujo de la fábrica de Mistorias](fabrica.svg)
+
+El diagrama muestra el flujo de destino, por carriles: la persona, el bot, las
+estaciones de control, la fusión, desarrollo y producción. El color de cada
+estación indica el conjunto de trabajo que la construye:
+
+| Conjunto | Qué trae | Estado |
+| --- | --- | --- |
+| 1 · Seguridad | Auditoría de workflows (zizmor, actionlint), CSP única, revisión del HTML construido, revisión de dependencias nuevas, `politica-semver` | Hecho ([ADR 0037](adr/0037-auditoria-de-workflows.md), [ADR 0038](adr/0038-csp-unica-y-html-construido.md), [ADR 0039](adr/0039-politica-semver.md)) |
+| 2 · Funcional, accesibilidad y rendimiento | Pruebas de punta a punta con Serenity.js y Playwright (las esenciales marcadas `@smoke`), axe, teclado, contraste, reflow, Lighthouse | Pendiente ([#301](https://github.com/mistorias/mistorias-web/issues/301), [#302](https://github.com/mistorias/mistorias-web/issues/302), [#303](https://github.com/mistorias/mistorias-web/issues/303)) |
+| 3 · Mantenimiento | Colores solo en tokens, código sin uso, dependencias entre capas, tamaño de documentos, títulos de PR | Pendiente ([#304](https://github.com/mistorias/mistorias-web/issues/304)) |
+| 4 · Fábricas | Rollback preparado con cada cambio, fábrica de historias y de funcionalidades disparadas desde el Project | Pendiente ([#305](https://github.com/mistorias/mistorias-web/issues/305), [#306](https://github.com/mistorias/mistorias-web/issues/306)) |
+
+La configuración que esos conjuntos piden en GitHub (CodeQL, secret scanning y
+similares) está reunida en [#307](https://github.com/mistorias/mistorias-web/issues/307).
+Del conjunto 4 ya funciona una pieza: el PR diario de contenido se fusiona solo
+([ADR 0040](adr/0040-auto-merge-del-pr-de-contenido.md)).
+
+## Las reglas de fusión
+
+Todo PR del bot lleva el check requerido `politica-semver`. El check no
+aprueba ni fusiona: lee qué tanto cambia el PR y dice si puede entrar a `main`
+solo o si necesita a una persona.
+
+![Reglas de fusión de politica-semver](politica-semver.svg)
+
+### Cuánto cambia un PR: la subida SemVer
+
+La subida sale de [Conventional Commits](https://www.conventionalcommits.org/es/)
+con el mismo clasificador que calcula la versión del sitio
+(`src/lib/release/version-bump.ts`), así que la regla de fusión y la de la
+versión no pueden divergir. Se toma la mayor entre el título del PR, cada
+commit y dos señales que el bot no elige: el tipo del issue que el PR cierra
+(un *Feature* es al menos `minor`) y los archivos nuevos (abajo):
+
+| Subida | Qué significa | Ejemplo |
+| --- | --- | --- |
+| `none` | No cambia nada que la lectora vea | Un ADR, un test, un workflow |
+| `patch` | Corrige o actualiza sin agregar funcionalidad | El puntero del contenido, un `fix` |
+| `minor` | Agrega algo nuevo | Un `feat`, un archivo nuevo en `src/pages/`, `src/components/` o `src/layouts/` |
+| `major` | Rompe algo que existía | Un `feat!`, o un commit que llega a la lectora y no sigue la convención |
+
+Un revert hereda la subida de lo que revierte, porque le cambia a la lectora
+lo mismo que el cambio original, al revés. La excepción: revertir un `minor` o
+un `major` cuenta como `major`, porque quita algo que ya estaba publicado.
+
+### Cuándo pasa solo
+
+Un PR del bot pasa sin aprobación solo si se cumplen las tres condiciones:
+
+1. su subida es `patch`;
+2. no toca ninguna ruta protegida (workflows, `.claude/`, `CLAUDE.md`,
+   configuración de los checks, `package.json` y el lockfile, entre otras; la
+   lista está en `scripts/check-merge-policy.ts`);
+3. todos sus commits los escribió el bot. Un commit de una persona en la rama
+   ya no es "el operario armando la pieza".
+
+`none` no pasa solo aunque parezca inofensivo: lo que no llega a la lectora
+(pruebas, documentos, configuración) es justo donde viven las barreras de la
+propia línea. Un PR del bot que debilita una prueba para ponerse en verde es
+`none`.
+
+Un PR con más de 30 commits no se evalúa: el check queda en rojo y ninguna
+aprobación lo pone en verde. Hay que partirlo o rehacerlo con menos commits.
+
+### Cuándo espera a una persona
+
+En cualquier otro caso el check queda en rojo, dice en su resumen qué lo
+detiene y espera una aprobación válida. Cuenta como válida la aprobación que
+cumple todo esto:
+
+- quien aprueba está en el secreto `POLICY_APPROVERS`;
+- es una cuenta de persona, no un bot ni una organización;
+- tiene permiso de escritura en el repositorio;
+- aprobó el último commit del PR, no uno anterior;
+- no es el propio bot.
+
+La lista va en un secreto y no en una variable porque los registros de Actions
+son públicos: en los registros los nombres salen enmascarados (`peterpan` se
+lee `pe***n`). Al llegar la aprobación, el job `reintentar` vuelve a correr el
+check que había fallado, y queda en verde sin que nadie lo relance a mano.
+El porqué de cada condición está en el [ADR 0039](adr/0039-politica-semver.md).
+
+Los PR de personas y de Dependabot pasan este check sin evaluarlo: para ellos
+rigen la revisión de siempre y `automerge.yml`.
+
+### Quién aprieta el botón de fusionar
+
+Con el check en verde, el PR todavía tiene que fusionarse:
+
+| PR | Rama | Cómo se fusiona |
+| --- | --- | --- |
+| Contenido | `contenido/actualizar` | El workflow le activa el auto-merge al abrirlo: GitHub lo fusiona en cuanto pasan los checks requeridos ([ADR 0040](adr/0040-auto-merge-del-pr-de-contenido.md)) |
+| Versión | `version/subir` | Toca `package.json`, que es ruta protegida: siempre necesita aprobación, y quien aprueba también lo fusiona ([ADR 0027](adr/0027-subida-automatica-de-version.md)) |
+
+## El recorrido de una historia hoy
+
+1. La historia se redacta y valida en
+   [mistorias-contenido](https://github.com/mistorias/mistorias-contenido),
+   donde rige la misma política: una historia nueva es `minor` y espera la
+   aprobación de una persona.
+2. Cada día, `actualizar-contenido.yml` avanza el submódulo, regenera
+   `data/story-order.json`, comprueba que el build pasa y abre o actualiza el
+   PR `contenido/actualizar`. También se puede lanzar a mano (*Run workflow*).
+3. Ese PR es `patch`, no toca rutas protegidas y sus commits son del bot:
+   `politica-semver` lo deja pasar y GitHub lo fusiona solo.
+4. El commit en `main` despliega GitHub Pages: la historia ya está en
+   desarrollo, sin clics.
+5. Cada noche, `subir-version.yml` propone la versión siguiente en
+   `version/subir`. Una persona lo aprueba y lo fusiona.
+6. Una persona pone el tag `v<versión>` y Netlify publica en producción. Los
+   pasos están en [CONTRIBUTING.md](../CONTRIBUTING.md#cortar-un-release).
+
+## Lo que sostiene la fábrica fuera del código
+
+Estas piezas viven en la configuración de GitHub, no en el repositorio. Ojo:
+no todas avisan cuando faltan, y las que fallan en silencio son las que más
+conviene revisar si algo se fusiona cuando no debía:
+
+| Pieza | Dónde | Para qué | Si falta |
+| --- | --- | --- | --- |
+| Variable `CONTENT_BOT_LOGIN` | Variables del repositorio | Enciende `politica-semver` y le dice quién es el bot | **En silencio**: el check pasa sin evaluar |
+| `politica-semver` como check requerido | Ruleset de `main` | Que el auto-merge espere a la política | **En silencio**: el auto-merge fusiona sin esperarla |
+| Variable `CONTENT_BOT_CLIENT_ID` y secreto `CONTENT_BOT_PRIVATE_KEY` | Variables y secretos del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
+| Secreto `POLICY_APPROVERS` | Secretos del repositorio (también en mistorias-contenido) | Quiénes pueden aprobar | El check lo dice: "falta el secreto POLICY_APPROVERS" |
+| *Allow auto-merge* | Settings → General | Que GitHub fusione cuando los checks pasan | Falla la corrida de "Actualizar contenido" y el PR queda abierto |
+| Política de eventos de Actions que permita `pull_request_target` | Organización | Que `politica-semver` arranque en un repositorio público ([ADR 0039](adr/0039-politica-semver.md), §5) | El workflow no llega a arrancar |
