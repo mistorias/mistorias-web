@@ -18,7 +18,10 @@ rules:
       # politica-semver.yml usa pull_request_target a propósito: es lo que hace que
       # la regla se ejecute desde la rama base y un PR no pueda reescribirla. El
       # job no baja ni ejecuta código del PR (solo lee datos por la API de GitHub),
-      # sus permisos son de solo lectura y no recibe secretos. Como los repos son
+      # sus permisos son de solo lectura y su único secreto es la lista de aprobadores
+      # (no es una credencial: no da acceso a nada). La única excepción es
+      # `reintentar`: corre solo en `pull_request_review`, tiene `actions: write`
+      # para re-ejecutar la corrida fallida y tampoco toca código del PR. Como los repos son
       # públicos, además exige una política de eventos de Actions que permita
       # pull_request_target (ADR 0039, punto 5): sin ella el workflow no arranca.
       - politica-semver.yml
