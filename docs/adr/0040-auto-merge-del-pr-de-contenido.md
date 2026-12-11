@@ -41,6 +41,14 @@ protegida, y se sigue fusionando a mano.
 - Si el auto-merge no se puede activar (por ejemplo, la opción *Allow auto-merge* se
   apagó en el repositorio), la corrida falla y el PR queda abierto: se ve, en lugar
   de esperar en silencio.
+- El auto-merge solo espera a los checks **requeridos**. Si `politica-semver` deja
+  de serlo en el ruleset de `main`, GitHub fusionaría sin la política y nada
+  fallaría. Por eso, antes de activarlo, `scripts/require-status-check.ts` lee las
+  reglas de la rama base (`GET /repos/{repo}/rules/branches/{rama}`) y, si el check no
+  está entre los requeridos, le quita el auto-merge al PR y hace fallar la corrida.
+  Solo ve los rulesets: una protección de ramas clásica no cuenta. Y solo mira en
+  ese momento: si el check se quita del ruleset con un PR ya en espera, ese PR
+  puede fusionarse sin la política, y recién la corrida siguiente lo nota.
 
 ## Alternativas descartadas
 
