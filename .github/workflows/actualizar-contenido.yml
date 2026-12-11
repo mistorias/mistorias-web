@@ -48,6 +48,15 @@ jobs:
           submodules: recursive
           token: ${{ steps.token.outputs.token }}
 
+      # politica-semver solo reconoce como del bot a los commits firmados por el
+      # App (ADR 0039): con la identidad por defecto de git saldrían como
+      # `github-actions[bot]` y la política pediría a una persona en un patch.
+      - name: Firmar los commits como el App
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: scripts/configure_bot_identity.sh "$APP_SLUG"
+
       - name: Traer el último commit de mistorias-contenido
         id: contenido
         run: scripts/update_content_pointer.sh

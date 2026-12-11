@@ -50,6 +50,15 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.token.outputs.token }}
 
+      # politica-semver solo reconoce como del bot a los commits firmados por el
+      # App (ADR 0039): con la identidad por defecto de git saldrían como
+      # `github-actions[bot]` y la política pediría a una persona en un patch.
+      - name: Firmar los commits como el App
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: scripts/configure_bot_identity.sh "$APP_SLUG"
+
       # El runner solo usa node y módulos del propio repo, así que no hace
       # falta instalar dependencias.
       - name: Set up Node.js
