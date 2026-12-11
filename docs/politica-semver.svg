@@ -35,7 +35,7 @@ svg{background:var(--bg)}
 <text class="lbl" x="308" y="329" text-anchor="start">Sí</text>
 <g class="n p"><rect x="130.0" y="349.0" width="340" height="72" rx="7"/><text x="300" y="368.0">Calcula la subida SemVer: la mayor entre el título</text><text x="300" y="382.0">y los commits. Un revert hereda la de lo que revierte</text><text x="300" y="396.0">(revertir minor o major es major). Archivo nuevo en</text><text x="300" y="410.0">src/pages, components o layouts, o issue Feature ⇒ minor</text></g>
 <path class="arr" d="M300 421 V453" marker-end="url(#ah)"/>
-<g class="n wait"><rect x="590.0" y="363.0" width="260" height="44" rx="7"/><text x="720" y="382.0">Más de 30 commits: no se leen uno</text><text x="720" y="396.0">por uno, y espera a una persona</text></g>
+<g class="n wait"><rect x="590.0" y="363.0" width="260" height="44" rx="7"/><text x="720" y="382.0">Más de 30 commits: rojo aunque sea</text><text x="720" y="396.0">patch, hasta que apruebe una persona</text></g>
 <path class="arr dash" d="M470 385 H590" marker-end="url(#ah)"/>
 <path class="arr dash" d="M720 407 V487" marker-end="url(#ah)"/>
 <g class="n d"><polygon points="300,460.0 470.0,515 300,570.0 130.0,515"/><text x="300" y="505.0">¿Es patch, no toca rutas</text><text x="300" y="519.0">protegidas y todos los commits</text><text x="300" y="533.0">son del bot?</text></g>

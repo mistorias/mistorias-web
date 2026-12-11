@@ -92,7 +92,8 @@ propia línea. Un PR del bot que debilita una prueba para ponerse en verde es
 `none`.
 
 Un PR con más de 30 commits no se lee commit por commit: el check queda en rojo
-hasta que lo apruebe una persona, como cualquier otro que necesite aprobación.
+aunque sea `patch`, y lo pone en verde una aprobación válida, como a cualquier
+otro que la necesite.
 
 ### Cuándo espera a una persona
 
