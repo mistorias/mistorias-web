@@ -20,7 +20,8 @@ ADR 0037 y la CSP, el ADR 0038.
 `.github/workflows/politica-semver.yml` corre `scripts/check-merge-policy.ts`,
 que junta los datos del PR por la API de GitHub y aplica
 `evaluateMergePolicy` (`src/lib/release/merge-policy.ts`). Solo opina sobre PRs
-del bot; para los de personas y los de Dependabot pasa sin evaluar.
+del bot; para los de personas y los de Dependabot pasa sin evaluar, siempre que
+`CONTENT_BOT_LOGIN` esté definida (§4).
 
 Un PR del bot **espera a una persona** si:
 
@@ -80,12 +81,15 @@ El workflow es reutilizable (`workflow_call`): mistorias-contenido lo llamará
 fijado por SHA y con sus propias rutas protegidas, para que haya una sola
 implementación.
 
-### 4. Apagado hasta configurar
+### 4. Sin configurar, todo espera a una persona
 
 La variable de repositorio `CONTENT_BOT_LOGIN` (el login del App, `<slug>[bot]`)
-es la bandera. Sin ella el check termina en verde con "La política SemVer no
-está configurada": así se puede fusionar y marcar como requerido sin bloquear
-ningún PR. Con ella, rige.
+le dice a la política qué PR es del bot. Al principio fue una bandera: sin ella el
+check pasaba sin evaluar, para poder fusionar el workflow y marcarlo como requerido
+antes de configurarlo. Ya configurada, esa bandera se volvió un riesgo: borrar la
+variable apagaba la política sin que nada avisara. Ahora, sin ella, el check queda
+en rojo en todo PR (también los de personas y Dependabot, porque no se sabe cuál
+es del bot) y solo lo pone en verde una aprobación válida (§6).
 
 ### 5. Requisito: una política de eventos de Actions que permita `pull_request_target`
 
@@ -167,7 +171,9 @@ inesperada se explica leyendo el log.
 - Si GitHub tarda en propagar la aprobación, la ejecución de la reseña puede leerla
   tarde y quedar roja unos segundos. Una nueva aprobación, o re-ejecutar el check,
   lo resuelve.
-- Un PR del bot con 30 o más commits siempre pasa por una persona.
+- Un PR del bot con más de 30 commits no se lee commit por commit: queda en rojo
+  hasta que lo apruebe una persona, con las mismas condiciones del §6. Ante la duda
+  su subida cuenta como major.
 
 ## Alternativas descartadas
 

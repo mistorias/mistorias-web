@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1080" role="img" aria-labelledby="t d">
 <title id="t">Reglas de fusión de politica-semver</title>
-<desc id="d">Un PR del bot pasa sin evaluar si la política está apagada o si el autor no es el bot. Si es del bot, se calcula su subida SemVer. Un patch que no toca rutas protegidas y cuyos commits son todos del bot pasa solo. Cualquier otro caso necesita la aprobación, sobre el último commit, de una persona de POLICY_APPROVERS con permiso de escritura; sin ella el check queda en rojo. Con el check en verde, GitHub fusiona solo el PR de contenido (auto-merge) y la persona que aprobó fusiona el PR de versión. main despliega GitHub Pages. El tag a producción en Netlify siempre lo pone una persona.</desc>
+<desc id="d">Sin la variable CONTENT_BOT_LOGIN no se sabe qué PR es del bot, y todo PR queda en rojo hasta que lo apruebe una persona. Un PR que no es del bot pasa sin evaluar. Si es del bot y trae más de 30 commits, espera a una persona. Si no, se calcula su subida SemVer. Un patch que no toca rutas protegidas y cuyos commits son todos del bot pasa solo. Cualquier otro caso necesita la aprobación, sobre el último commit, de una persona de POLICY_APPROVERS con permiso de escritura; sin ella el check queda en rojo. Con el check en verde, GitHub fusiona solo el PR de contenido (auto-merge) y la persona que aprobó fusiona el PR de versión. main despliega GitHub Pages. El tag a producción en Netlify siempre lo pone una persona.</desc>
 <style>
 :root{--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bg:#F2F5F8;--ink:#14202C;--muted:#566474;--line:#7C8A9A;
 --p:#7B8794;--p-bg:#FFFFFF;--d:#5845C0;--d-bg:#E8E4FA;--ok:#0A6B63;--ok-bg:#DAF1EE;--wait:#1A5FB0;--wait-bg:#DDEBFB;--stop:#B3400C;--stop-bg:#FCE9DD}
@@ -19,12 +19,12 @@ svg{background:var(--bg)}
 .lg{font:500 11px var(--sans);fill:var(--muted)}
 </style>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker></defs>
-<g class="n p"><rect x="170.0" y="20.0" width="260" height="40" rx="7"/><text x="300" y="44.0">PR del bot abierto o actualizado</text></g>
+<g class="n p"><rect x="170.0" y="20.0" width="260" height="40" rx="7"/><text x="300" y="44.0">PR abierto o actualizado</text></g>
 <path class="arr" d="M300 60 V92" marker-end="url(#ah)"/>
 <g class="n d"><polygon points="300,95.0 450.0,140 300,185.0 150.0,140"/><text x="300" y="137.0">¿Está definida</text><text x="300" y="151.0">la variable CONTENT_BOT_LOGIN?</text></g>
 <path class="arr" d="M450 140 H590" marker-end="url(#ah)"/>
 <text class="lbl" x="460" y="132" text-anchor="start">No</text>
-<g class="n ok"><rect x="590.0" y="118.0" width="260" height="44" rx="7"/><text x="720" y="137.0">Pasa sin evaluar:</text><text x="720" y="151.0">la política está apagada</text></g>
+<g class="n stop"><rect x="590.0" y="118.0" width="260" height="44" rx="7"/><text x="720" y="137.0">No se sabe qué PR es del bot: rojo</text><text x="720" y="151.0">hasta que apruebe una persona</text></g>
 <path class="arr" d="M300 185 V217" marker-end="url(#ah)"/>
 <text class="lbl" x="308" y="204" text-anchor="start">Sí</text>
 <g class="n d"><polygon points="300,220.0 450.0,265 300,310.0 150.0,265"/><text x="300" y="262.0">¿El autor del PR</text><text x="300" y="276.0">es el bot?</text></g>
@@ -35,8 +35,9 @@ svg{background:var(--bg)}
 <text class="lbl" x="308" y="329" text-anchor="start">Sí</text>
 <g class="n p"><rect x="130.0" y="349.0" width="340" height="72" rx="7"/><text x="300" y="368.0">Calcula la subida SemVer: la mayor entre el título</text><text x="300" y="382.0">y los commits. Un revert hereda la de lo que revierte</text><text x="300" y="396.0">(revertir minor o major es major). Archivo nuevo en</text><text x="300" y="410.0">src/pages, components o layouts, o issue Feature ⇒ minor</text></g>
 <path class="arr" d="M300 421 V453" marker-end="url(#ah)"/>
-<g class="n stop"><rect x="590.0" y="363.0" width="260" height="44" rx="7"/><text x="720" y="382.0">Más de 30 commits: rojo, y ninguna</text><text x="720" y="396.0">aprobación lo destraba (partir el PR)</text></g>
+<g class="n wait"><rect x="590.0" y="363.0" width="260" height="44" rx="7"/><text x="720" y="382.0">Más de 30 commits: no se leen uno</text><text x="720" y="396.0">por uno, y espera a una persona</text></g>
 <path class="arr dash" d="M470 385 H590" marker-end="url(#ah)"/>
+<path class="arr dash" d="M720 407 V487" marker-end="url(#ah)"/>
 <g class="n d"><polygon points="300,460.0 470.0,515 300,570.0 130.0,515"/><text x="300" y="505.0">¿Es patch, no toca rutas</text><text x="300" y="519.0">protegidas y todos los commits</text><text x="300" y="533.0">son del bot?</text></g>
 <path class="arr" d="M470 515 H590" marker-end="url(#ah)"/>
 <text class="lbl" x="480" y="507" text-anchor="start">No</text>

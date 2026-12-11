@@ -2,8 +2,10 @@ name: Política SemVer
 
 # Check requerido `politica-semver` (ADR 0039). Decide si un PR del bot puede
 # fusionarse solo (subida patch, sin rutas protegidas) o espera a una
-# persona (none, minor, major, ruta protegida). Para PRs de personas y de Dependabot
-# pasa sin evaluar. Con el auto-merge activado, GitHub retiene el PR hasta que
+# persona (none, minor, major, ruta protegida, más de 30 commits). Para PRs de
+# personas y de Dependabot pasa sin evaluar, siempre que CONTENT_BOT_LOGIN esté
+# definida: sin ella no se sabe qué PR es del bot y todo PR espera a una
+# persona. Con el auto-merge activado, GitHub retiene el PR hasta que
 # este check pase; la aprobación de una persona sobre el último commit lo pasa.
 #
 # Dónde corre importa: `pull_request_target` ejecuta el workflow de la rama BASE,
