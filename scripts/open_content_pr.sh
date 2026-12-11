@@ -9,6 +9,7 @@
 # --force). Nunca fusiona ni etiqueta: publicar lo decide una persona.
 #
 # Uso: scripts/open_content_pr.sh <commit-nuevo> <archivo-con-el-cuerpo> <rama-base>
+# La identidad de git la deja scripts/configure_bot_identity.sh antes de llamarlo.
 # Requiere $BRANCH (rama del bot) y, opcionalmente, $CONTENT_PATH.
 
 set -euo pipefail
@@ -20,9 +21,6 @@ branch="${BRANCH:?Falta BRANCH}"
 content_path="${CONTENT_PATH:-content/mistorias-contenido}"
 
 title="chore(contenido): el sitio incluye el contenido de \`${next:0:7}\`"
-
-git config user.name "github-actions[bot]"
-git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
 git checkout -B "$branch"
 git add "$content_path" data/story-order.json

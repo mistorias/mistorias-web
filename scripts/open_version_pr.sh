@@ -10,6 +10,7 @@
 # etiqueta: publicar lo decide una persona.
 #
 # Uso: scripts/open_version_pr.sh <version-anterior> <version-nueva> <archivo-con-el-cuerpo> <rama-base>
+# La identidad de git la deja scripts/configure_bot_identity.sh antes de llamarlo.
 # Requiere $BRANCH (rama del bot).
 
 set -euo pipefail
@@ -21,9 +22,6 @@ base="${4:?Falta la rama base}"
 branch="${BRANCH:?Falta BRANCH}"
 
 title="chore: la versión va de ${previous} a ${next}"
-
-git config user.name "github-actions[bot]"
-git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
 git checkout -B "$branch"
 git add package.json
