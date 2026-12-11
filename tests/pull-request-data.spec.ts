@@ -6,8 +6,8 @@ import {
   toFileChange
 } from "../src/lib/release/pull-request-data";
 
-const review = (login: string | null, state: string, commitId = "c1", association = "OWNER"): ApiReview => ({
-  user: login === null ? null : { login },
+const review = (login: string | null, state: string, commitId = "c1", association = "OWNER", type = "User"): ApiReview => ({
+  user: login === null ? null : { login, type },
   state,
   author_association: association,
   commit_id: commitId
@@ -29,7 +29,7 @@ describe("toFileChange", () => {
 describe("latestApprovals", () => {
   it("devuelve la aprobación con su asociación y su commit", () => {
     expect(latestApprovals([review("ana", "APPROVED", "c9", "MEMBER")])).toEqual([
-      { login: "ana", association: "MEMBER", commitId: "c9" }
+      { login: "ana", userType: "User", association: "MEMBER", commitId: "c9" }
     ]);
   });
 
@@ -44,7 +44,7 @@ describe("latestApprovals", () => {
   it("aprobar después de pedir cambios vale, con el commit más reciente", () => {
     const result = latestApprovals([review("ana", "CHANGES_REQUESTED", "c1"), review("ana", "APPROVED", "c2")]);
 
-    expect(result).toEqual([{ login: "ana", association: "OWNER", commitId: "c2" }]);
+    expect(result).toEqual([{ login: "ana", userType: "User", association: "OWNER", commitId: "c2" }]);
   });
 
   it("un comentario o una reseña pendiente no cambian el estado de nadie", () => {

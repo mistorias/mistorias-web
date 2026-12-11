@@ -3,10 +3,13 @@
 // llamadas de red y delega aquí lo que se puede probar sin red.
 import type { Approval, FileChange } from "./merge-policy.ts";
 
+/** La aprobación tal como la cuenta la reseña; el permiso de la persona se pregunta aparte. */
+export type ReviewApproval = Omit<Approval, "permission">;
+
 export type ApiFile = { readonly filename: string; readonly status: string };
 
 export type ApiReview = {
-  readonly user: { readonly login: string } | null;
+  readonly user: { readonly login: string; readonly type: string } | null;
   readonly state: string;
   readonly author_association: string;
   readonly commit_id: string;
@@ -26,17 +29,18 @@ export function toFileChange(file: ApiFile): FileChange {
  * (o que se descarte la aprobación) deja de ser una aprobación. Los comentarios
  * y las reseñas pendientes no cambian el estado de nadie.
  */
-export function latestApprovals(reviews: readonly ApiReview[]): Approval[] {
-  const latest = new Map<string, { review: ApiReview; login: string }>();
+export function latestApprovals(reviews: readonly ApiReview[]): ReviewApproval[] {
+  const latest = new Map<string, { review: ApiReview; login: string; userType: string }>();
   for (const review of reviews) {
     if (review.user && review.state !== "COMMENTED" && review.state !== "PENDING") {
-      latest.set(review.user.login, { review, login: review.user.login });
+      latest.set(review.user.login, { review, login: review.user.login, userType: review.user.type });
     }
   }
   return [...latest.values()]
     .filter(({ review }) => review.state === "APPROVED")
-    .map(({ review, login }) => ({
+    .map(({ review, login, userType }) => ({
       login,
+      userType,
       association: review.author_association,
       commitId: review.commit_id
     }));

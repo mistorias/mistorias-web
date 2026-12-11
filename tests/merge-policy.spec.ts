@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   type PolicyInput,
   evaluateMergePolicy,
+  displayLogin,
   globToRegExp,
+  maskApprovers,
+  maskLogin,
   matchesAny
 } from "../src/lib/release/merge-policy";
 import type { Commit } from "../src/lib/release/version-bump";
@@ -30,11 +33,50 @@ function input(overrides: Partial<PolicyInput> = {}): PolicyInput {
     files: [{ path: "src/styles/base.css", status: "modified" }],
     linkedIssueTypes: ["Bug"],
     approvals: [],
+    approvers: ["peterpan"],
     headSha: "head1",
     config: CONFIG,
     ...overrides
   };
 }
+
+describe("maskLogin", () => {
+  it("deja las dos primeras letras y la última, y en medio siempre tres asteriscos", () => {
+    expect(maskLogin("peterpan")).toBe("pe***n");
+    expect(maskLogin("abcd")).toBe("ab***d");
+    expect(maskLogin("ana")).toBe("an***a");
+  });
+
+  it("con dos letras o menos solo deja la última, para no mostrar el login entero", () => {
+    expect(maskLogin("gc")).toBe("***c");
+    expect(maskLogin("x")).toBe("***x");
+  });
+});
+
+describe("displayLogin", () => {
+  it("enmascara a quien está en la lista y deja tal cual a quien no", () => {
+    expect(displayLogin("peterpan", ["peterpan"])).toBe("pe***n");
+    expect(displayLogin("intrusa", ["peterpan"])).toBe("intrusa");
+  });
+});
+
+describe("maskApprovers", () => {
+  it("enmascara el login que viene dentro de la URL de un error de la API", () => {
+    expect(maskApprovers("GitHub respondió 404 a /repos/o/r/collaborators/peterpan/permission", ["peterpan"])).toBe(
+      "GitHub respondió 404 a /repos/o/r/collaborators/pe***n/permission"
+    );
+  });
+
+  it("enmascara cada aparición y a cada persona de la lista", () => {
+    expect(maskApprovers("peterpan y robinhood; otra vez peterpan", ["peterpan", "robinhood"])).toBe(
+      "pe***n y ro***d; otra vez pe***n"
+    );
+  });
+
+  it("no toca un texto sin logins de la lista", () => {
+    expect(maskApprovers("intrusa aprobó", ["peterpan"])).toBe("intrusa aprobó");
+  });
+});
 
 describe("globToRegExp", () => {
   it("** cruza carpetas y * no", () => {
@@ -57,7 +99,7 @@ describe("globToRegExp", () => {
 
 describe("evaluateMergePolicy: quién", () => {
   it("no opina sobre un PR que no es del bot", () => {
-    const result = evaluateMergePolicy(input({ author: "paolocarrasco" }));
+    const result = evaluateMergePolicy(input({ author: "peterpan" }));
 
     expect(result).toMatchObject({ evaluated: false, pass: true, needsHuman: false });
   });
@@ -71,17 +113,30 @@ describe("evaluateMergePolicy: quién", () => {
 
   it("un commit de una persona en la rama pide revisión humana", () => {
     const commits = [commit("fix: a", ["src/a.ts"]), commit("fix: b", ["src/b.ts"], "", "bbbbbbb2222")];
-    const result = evaluateMergePolicy(input({ commits, commitAuthors: ["mistorias-bot[bot]", "paolocarrasco"] }));
+    const result = evaluateMergePolicy(input({ commits, commitAuthors: ["mistorias-bot[bot]", "peterpan"] }));
 
     expect(result.pass).toBe(false);
-    expect(result.reasons).toContain("La rama tiene commits que no son del bot.");
+    expect(result.reasons).toContain(
+      "El commit bbbbbbb lo escribió peterpan, y solo se aceptan commits de mistorias-bot[bot]."
+    );
+    expect(result.reasons.filter((reason) => reason.startsWith("El commit"))).toHaveLength(1);
   });
 
-  it("un commit sin autor conocido también pide revisión humana", () => {
+  it("un commit sin autor que GitHub reconozca pide revisión humana y se explica", () => {
     const result = evaluateMergePolicy(input({ commitAuthors: [null] }));
 
     expect(result.needsHuman).toBe(true);
+    expect(result.reasons).toContain("El commit aaaaaaa no tiene un autor que GitHub reconozca: no se sabe si es del bot.");
   });
+
+  it("el commit de github-actions[bot] se nombra, porque no es el App", () => {
+    const result = evaluateMergePolicy(input({ commitAuthors: ["github-actions[bot]"] }));
+
+    expect(result.reasons).toContain(
+      "El commit aaaaaaa lo escribió github-actions[bot], y solo se aceptan commits de mistorias-bot[bot]."
+    );
+  });
+
 });
 
 describe("evaluateMergePolicy: la subida", () => {
@@ -188,33 +243,84 @@ describe("evaluateMergePolicy: rutas protegidas", () => {
 
 describe("evaluateMergePolicy: la aprobación", () => {
   const minor = () => input({ title: "feat: nuevo", commits: [commit("feat: nuevo", ["src/a.ts"])] });
-  const approval = (overrides = {}) => ({ login: "paolocarrasco", association: "OWNER", commitId: "head1", ...overrides });
+  const approval = (overrides = {}) => ({
+    login: "peterpan",
+    userType: "User",
+    association: "OWNER",
+    permission: "admin",
+    commitId: "head1",
+    ...overrides
+  });
+  const evaluate = (approvals: ReturnType<typeof approval>[], approvers = ["peterpan"]) =>
+    evaluateMergePolicy({ ...minor(), approvers, approvals });
 
-  it("una aprobación del dueño sobre el último commit lo deja pasar", () => {
-    const result = evaluateMergePolicy({ ...minor(), approvals: [approval()] });
-
-    expect(result).toMatchObject({ needsHuman: true, approved: true, pass: true });
+  it("la aprobación de un aprobador autorizado sobre el último commit lo deja pasar", () => {
+    expect(evaluate([approval()])).toMatchObject({ needsHuman: true, approved: true, pass: true });
   });
 
-  it("una aprobación de un miembro también vale", () => {
-    expect(evaluateMergePolicy({ ...minor(), approvals: [approval({ association: "MEMBER" })] }).pass).toBe(true);
-  });
-
-  it("una aprobación sobre un commit anterior no vale", () => {
-    const result = evaluateMergePolicy({ ...minor(), approvals: [approval({ commitId: "head0" })] });
-
-    expect(result.pass).toBe(false);
-    expect(result.reasons.at(-1)).toBe("Falta la aprobación de una persona sobre el último commit.");
-  });
-
-  it("alguien sin relación con el repositorio no aprueba", () => {
-    for (const association of ["NONE", "CONTRIBUTOR", "FIRST_TIMER"]) {
-      expect(evaluateMergePolicy({ ...minor(), approvals: [approval({ association })] }).pass).toBe(false);
+  it("escritura o mantenimiento también valen, si la persona está en la lista", () => {
+    for (const permission of ["write", "maintain"]) {
+      expect(evaluate([approval({ permission })]).pass).toBe(true);
     }
   });
 
+  it("quien no está en la lista no aprueba, aunque sea administrador", () => {
+    const result = evaluate([approval({ login: "intrusa", permission: "admin" })]);
+
+    expect(result.pass).toBe(false);
+    expect(result.reasons).toContain("intrusa aprobó, pero no está entre quienes pueden aprobar (pe***n).");
+  });
+
+  it("una cuenta de tipo Bot no aprueba, aunque esté en la lista", () => {
+    const result = evaluate([approval({ userType: "Bot" })], ["peterpan"]);
+
+    expect(result.pass).toBe(false);
+    expect(result.reasons).toContain("pe***n aprobó, pero es una cuenta de tipo Bot y solo aprueban personas.");
+  });
+
+  it("sin permiso de escritura en el repositorio no aprueba, aunque esté en la lista", () => {
+    for (const permission of ["triage", "read", "none"]) {
+      const result = evaluate([approval({ permission })]);
+
+      expect(result.pass).toBe(false);
+      expect(result.reasons).toContain(
+        `pe***n aprobó, pero no tiene permiso de escritura en el repositorio (tiene ${permission}).`
+      );
+    }
+  });
+
+  it("la asociación de la reseña no cuenta: lo que decide es la lista", () => {
+    expect(evaluate([approval({ association: "NONE" })]).pass).toBe(true);
+    expect(evaluate([approval({ association: "OWNER", login: "otra" })]).pass).toBe(false);
+  });
+
+  it("una aprobación sobre un commit anterior no vale y dice cuál", () => {
+    const result = evaluate([approval({ commitId: "head0abcdef" })]);
+
+    expect(result.pass).toBe(false);
+    expect(result.reasons).toContain("Falta la aprobación de una persona autorizada sobre el último commit (head1).");
+    expect(result.reasons).toContain("pe***n aprobó, pero sobre el commit head0ab y no sobre el último (head1).");
+  });
+
+  it("sin aprobaciones, dice quiénes pueden darla", () => {
+    const result = evaluate([], ["peterpan", "ana"]);
+
+    expect(result.reasons).toContain("Nadie ha aprobado todavía. Pueden aprobar: pe***n, an***a.");
+  });
+
+  it("sin lista de aprobadores, nadie aprueba y se explica cómo configurarla", () => {
+    const result = evaluate([approval()], []);
+
+    expect(result.pass).toBe(false);
+    expect(result.reasons).toContain("No hay aprobadores definidos: falta el secreto POLICY_APPROVERS.");
+  });
+
   it("el bot no se aprueba a sí mismo", () => {
-    const result = evaluateMergePolicy({ ...minor(), approvals: [approval({ login: "mistorias-bot[bot]" })] });
+    const result = evaluateMergePolicy({
+      ...minor(),
+      approvers: ["mistorias-bot[bot]"],
+      approvals: [approval({ login: "mistorias-bot[bot]" })]
+    });
 
     expect(result.pass).toBe(false);
   });
