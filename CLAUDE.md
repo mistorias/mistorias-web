@@ -147,9 +147,15 @@ Both deploy workflows check out with `--recursive` (initializes submodules) and 
 
 The Netlify workflow also passes the tag to the build as `SITE_VERSION`, and runs `scripts/check_release_version.sh` on a tag push: it fails the deploy if the tag is not `v` + the `version` in `package.json`. Cutting a release therefore means merging that version PR and then tagging `v` + its version. Keeping those two in sync is what stops `/acerca` from announcing a version that isn't what shipped (ADR 0017).
 
-### Never deploy without an explicit instruction
+### Who merges to `main` and who tags
 
-Merging a branch to `main` (triggers GitHub Pages) and pushing a tag (triggers Netlify) are both real, hard-to-reverse publishing actions — do them only when the user explicitly asks for that specific action, naming it ("merge to main", "publish the tag", "despliega a Netlify"). Never propose it as a next step, and never turn "the content/branch is ready" into a question like "which destination should I deploy to?" — that already frames deploying as the default next move, which it is not. Finish the `desplegar-contenido` skill's validation steps, report the branch is ready, and stop there; wait for the user to ask for the merge or tag by name.
+Merging to `main` (triggers GitHub Pages, the development site) and pushing a tag (triggers Netlify, production) are real, hard-to-reverse publishing actions. Who may do each one is decided by these rules:
+
+- **The bot's PRs** (`contenido/actualizar`, `version/subir`) carry the `politica-semver` required check ([ADR 0039](docs/adr/0039-politica-semver.md)), which reads the PR's SemVer bump (from its commits, plus `minor` for a new file under `src/pages/`, `src/components/` or `src/layouts/`):
+  - `patch`, no protected path touched and every commit by the bot: **it merges alone**. The content workflow enables auto-merge, so GitHub merges the daily content PR as soon as the required checks pass ([ADR 0040](docs/adr/0040-auto-merge-del-pr-de-contenido.md)).
+  - `none`, `minor` or `major`, or a protected path touched: **it needs an approval from someone in `POLICY_APPROVERS`** on the latest commit. The version PR always lands here, because it touches `package.json`; it has no auto-merge, so the person who approves it also merges it.
+  - A revert takes the bump of what it reverts, except that reverting a `minor` or `major` change is `major`.
+- **Every other merge to `main`, and every tag,** is done by a person. Claude never does either unless the user explicitly asks for that specific action, naming it ("merge to main", "publish the tag", "despliega a Netlify"). Never propose it as a next step, and never turn "the content/branch is ready" into a question like "which destination should I deploy to?" — that already frames deploying as the default next move, which it is not. Finish the `desplegar-contenido` skill's validation steps, report the branch is ready, and stop there; wait for the user to ask for the merge or tag by name.
 
 ## Security & Validation
 

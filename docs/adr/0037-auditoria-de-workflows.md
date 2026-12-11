@@ -8,8 +8,8 @@ Aceptado
 
 El objetivo de fondo es que un PR del bot llegue al entorno de desarrollo
 (`main`, GitHub Pages) sin que una persona lo fusione a mano, y que producción
-siga dependiendo de un tag explícito (CLAUDE.md, "Never deploy without an
-explicit instruction"). Para fiarse de eso, lo que hoy se revisa mirando tiene
+siga dependiendo de un tag explícito (CLAUDE.md, "Who merges to `main` and
+who tags"). Para fiarse de eso, lo que hoy se revisa mirando tiene
 que pasar a ser un check que falla.
 
 El diagrama de todo el flujo y de los cuatro conjuntos de cambios en que se

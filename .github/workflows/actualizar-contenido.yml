@@ -4,7 +4,7 @@ name: Actualizar contenido
 # nuevo puntero del submódulo, con el auto-merge activado: GitHub lo fusiona a
 # main (desarrollo) cuando pasan los checks requeridos, politica-semver incluido
 # (ADR 0040). Nunca etiqueta: la producción sigue siendo decisión de una persona
-# (ver CLAUDE.md, "Never deploy without an explicit instruction").
+# (ver CLAUDE.md, "Who merges to `main` and who tags").
 
 on:
   schedule:

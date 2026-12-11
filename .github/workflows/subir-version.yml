@@ -4,8 +4,8 @@ name: Subir versión
 # release (SemVer + Conventional Commits) y abre (o actualiza) un PR que
 # cambia solo la línea "version" de package.json (issue #194). Solo prepara
 # el cambio: fusionarlo no publica nada, y el tag que dispara el despliegue
-# lo crea una persona (ver CLAUDE.md, "Never deploy without an explicit
-# instruction"). Este workflow nunca fusiona ni etiqueta.
+# lo crea una persona (ver CLAUDE.md, "Who merges to `main` and who tags").
+# Este workflow nunca fusiona ni etiqueta.
 
 on:
   schedule:
