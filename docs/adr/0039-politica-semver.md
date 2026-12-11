@@ -108,11 +108,17 @@ alcance de la política permite limitarla a este workflow, mejor.
 
 ## Consecuencias
 
-- Los PRs del bot de versión y de contenido (`version/subir`, `contenido/actualizar`)
-  tocan `package.json` o el puntero del submódulo, que son rutas protegidas, y hoy
-  se fusionan a mano. Cuando se construya su auto-merge se les dará una guardia
-  propia (solo ese archivo, solo esa línea) en lugar de aflojar las rutas
-  protegidas.
+- El PR de contenido (`contenido/actualizar`) solo toca el puntero del submódulo y
+  `data/story-order.json`, que no son rutas protegidas: con subida patch se fusiona
+  solo. El PR de versión (`version/subir`) toca `package.json`, que sí lo es, y se
+  fusiona a mano. Cuando se construya su auto-merge se le dará una guardia propia
+  (solo ese archivo, solo esa línea) en lugar de aflojar las rutas protegidas.
+- Los commits del bot tienen que salir firmados por el App (el login de
+  `CONTENT_BOT_LOGIN`). Con la identidad por defecto de git salen como
+  `github-actions[bot]`, la política los cuenta como ajenos y pide a una persona
+  aunque la subida sea patch. Los workflows del bot lo evitan con
+  `scripts/configure_bot_identity.sh`. Un commit de una persona sobre la rama del
+  bot tiene el mismo efecto, a propósito.
 - Si GitHub tarda en propagar la aprobación, el check puede quedar rojo unos
   segundos tras aprobar. Re-ejecutarlo lo resuelve.
 - Un PR del bot con 30 o más commits siempre pasa por una persona.
