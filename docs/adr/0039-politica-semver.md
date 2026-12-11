@@ -45,8 +45,8 @@ persona cuesta poco, porque los PRs de una funcionalidad o de una corrección
 traen sus pruebas y sus documentos junto al código y ya se clasifican por lo más
 alto; un PR de solo pruebas o de solo documentos es raro.
 
-La aprobación vale si es de `OWNER` o `MEMBER`, no del bot, y **sobre el último
-commit**: empujar de nuevo la invalida. Con el auto-merge activado, GitHub retiene
+La aprobación vale si es de alguien de la lista de aprobadores (punto 6) y **sobre el
+último commit**: empujar de nuevo la invalida. Con el auto-merge activado, GitHub retiene
 el PR hasta que el check pase, así que la aprobación hace de clic.
 
 Usa el mismo clasificador que decide la versión (`classifyCommit`), así que la
@@ -71,9 +71,10 @@ nunca salió (`next-version.ts`).
 
 `pull_request_target` ejecuta el workflow de la rama base, y el script se baja de
 la base: un PR no puede reescribir la regla con la que se lo juzga. El job no
-ejecuta código del PR; solo lee datos por la API, con permisos de lectura y sin
-secretos. La revisión (`pull_request_review`) usa el workflow del PR, pero
-cambiar `.github/` ya exige aprobación, y la persona aprueba viendo ese cambio.
+ejecuta código del PR; solo lee datos por la API, con permisos de lectura. Su único
+secreto es la lista de aprobadores (punto 6), que no es una credencial. La revisión
+(`pull_request_review`) usa el workflow del PR, pero cambiar `.github/` ya exige
+aprobación, y la persona aprueba viendo ese cambio.
 
 El workflow es reutilizable (`workflow_call`): mistorias-contenido lo llamará
 fijado por SHA y con sus propias rutas protegidas, para que haya una sola
@@ -97,14 +98,58 @@ y pasará en mistorias-web con su primer PR.
 
 Se permite, en lugar de cambiar a `pull_request`, porque este es el caso para el que
 existe la excepción y cumple lo que la advertencia de GitHub pide: el workflow no
-hace checkout del código del PR ni lo ejecuta, su token es de solo lectura y no
-recibe secretos. Lo que hace un PR no confiable con un evento privilegiado es lo que
-aquí no ocurre.
+hace checkout del código del PR ni lo ejecuta, su token es de solo lectura y su único
+secreto es la lista de aprobadores, que no da acceso a nada. Lo que hace un PR no
+confiable con un evento privilegiado es lo que aquí no ocurre.
 
 La política se crea en **ambos** repositorios (mistorias-web y mistorias-contenido),
 en la configuración de Actions de la organización o del repositorio. Es una decisión
 de seguridad de quien administra la organización, así que no se automatiza: si el
 alcance de la política permite limitarla a este workflow, mejor.
+
+### 6. Quién aprueba, y cómo una aprobación hace pasar el check
+
+**Quién puede aprobar.** Una lista explícita: el secreto de repositorio
+`POLICY_APPROVERS` (logins separados por coma). Una aprobación cuenta solo si quien la
+da está en esa lista, es una cuenta de tipo `User` (no un bot ni una App), tiene permiso
+de escritura en el repositorio (`write`, `maintain` o `admin`, que el runner pregunta a
+la API) y la dio sobre el último commit. Ser colaborador con escritura no basta: lo
+son también personas externas, Apps y agentes, y quien consiga un token con ese
+permiso no debe poder aprobar. Cambiar la lista exige ser administrador del
+repositorio, y un PR no puede cambiarla. Sin lista, nadie aprueba y el check lo dice.
+
+La lista no se publica. Los logs de Actions de un repositorio público los lee
+cualquiera con sesión en GitHub, y GitHub imprime en claro el entorno de cada paso:
+por eso la lista es un secreto (sale como `***`) y no una variable. Donde el check
+nombra a alguien de la lista, lo enmascara: quedan las dos primeras letras y la
+última, con tres asteriscos en medio sea cual sea el largo (`peterpan` → `pe***n`,
+`ana` → `an***a`); con dos letras o menos, solo la última (`gc` → `***c`). Un
+repositorio que llame al workflow le pasa su propio secreto con el mismo nombre.
+
+La asociación de la reseña (`MEMBER`) no decide nada: depende de quién pregunta y para
+el token de un workflow una membresía privada no se ve. Se imprime en el log solo para
+diagnosticar.
+
+**Qué dice el check.** Cada motivo nombra su causa: el commit y quién lo escribió, y
+por cada aprobación que no cuenta, por qué (no está en la lista, es un bot, no tiene
+permiso, aprobó otro commit). Si nadie aprobó, dice quiénes pueden hacerlo, enmascarados.
+
+**Dos eventos, un solo resultado.** El check lo producen `pull_request_target` (al
+abrir o cambiar el PR) y `pull_request_review` (al aprobar). GitHub los cuenta por
+separado, así que el rojo de la primera ejecución no desaparece porque la segunda
+pase. El trabajo `reintentar` corre solo en la reseña y solo si la política pasó:
+re-ejecuta la corrida fallida de `pull_request_target`, y su resultado se reemplaza.
+Es el único trabajo con `actions: write`. Cada evento tiene su propia cola de
+concurrencia, para que la re-ejecución no cancele a la reseña que la pide.
+
+Quien llame al workflow desde otro repositorio tiene que dar `actions: write` en su
+llamada, porque un workflow reutilizable no puede tener más permisos que su
+llamador.
+
+**Qué deja en el log.** Cada ejecución imprime el bot reconocido, el autor del PR,
+el autor de cada commit, quiénes pueden aprobar y cada aprobación vigente con su tipo
+de cuenta, su asociación, su permiso y el commit sobre el que se dio. Una decisión
+inesperada se explica leyendo el log.
 
 ## Consecuencias
 
@@ -119,8 +164,9 @@ alcance de la política permite limitarla a este workflow, mejor.
   aunque la subida sea patch. Los workflows del bot lo evitan con
   `scripts/configure_bot_identity.sh`. Un commit de una persona sobre la rama del
   bot tiene el mismo efecto, a propósito.
-- Si GitHub tarda en propagar la aprobación, el check puede quedar rojo unos
-  segundos tras aprobar. Re-ejecutarlo lo resuelve.
+- Si GitHub tarda en propagar la aprobación, la ejecución de la reseña puede leerla
+  tarde y quedar roja unos segundos. Una nueva aprobación, o re-ejecutar el check,
+  lo resuelve.
 - Un PR del bot con 30 o más commits siempre pasa por una persona.
 
 ## Alternativas descartadas
