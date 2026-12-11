@@ -6,7 +6,9 @@
 #
 # La rama es del bot: se rehace desde la base en cada corrida, así siempre
 # refleja el último contenido y no acumula commits viejos (por eso el push es
-# --force). Nunca fusiona ni etiqueta: publicar lo decide una persona.
+# --force). No fusiona: le activa el auto-merge, y GitHub lo fusiona cuando pasan
+# los checks requeridos, politica-semver incluido (ADR 0040). Nunca etiqueta: la
+# producción sale de un tag que decide una persona.
 #
 # Uso: scripts/open_content_pr.sh <commit-nuevo> <archivo-con-el-cuerpo> <rama-base>
 # La identidad de git la deja scripts/configure_bot_identity.sh antes de llamarlo.
@@ -33,3 +35,7 @@ else
     gh pr create --head "$branch" --base "$base" \
         --title "$title" --body-file "$body_file"
 fi
+
+# Activar no es fusionar: GitHub espera a la CI y a politica-semver, que solo deja
+# pasar sola una subida patch sin rutas protegidas (ADR 0039 y ADR 0040).
+gh pr merge "$branch" --auto --squash

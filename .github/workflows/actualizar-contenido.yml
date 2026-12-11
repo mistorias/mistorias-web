@@ -1,9 +1,10 @@
 name: Actualizar contenido
 
 # Trae lo último de mistorias-contenido y abre (o actualiza) un PR con el
-# nuevo puntero del submódulo. Solo prepara el cambio: publicar es fusionar
-# ese PR a main, y eso lo decide una persona (ver CLAUDE.md, "Never deploy
-# without an explicit instruction"). Este workflow nunca fusiona ni etiqueta.
+# nuevo puntero del submódulo, con el auto-merge activado: GitHub lo fusiona a
+# main (desarrollo) cuando pasan los checks requeridos, politica-semver incluido
+# (ADR 0040). Nunca etiqueta: la producción sigue siendo decisión de una persona
+# (ver CLAUDE.md, "Never deploy without an explicit instruction").
 
 on:
   schedule:
