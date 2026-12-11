@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-04T17:30:39.514Z",
-  "hash": "d36e9ea4d889c26e9f6711d35aa70f98def6185967a4211e9ba1dfc610b50fce",
+  "generatedAt": "2026-12-11T22:34:11.335Z",
+  "hash": "f308ee4c825e6c70499878620bd7478af0853c749e9298eacbfd1112606d5a6a",
   "order": [
     "2026-07-24-el-aula-de-madera-donde-ximena-aprende",
     "2026-07-31-los-libros-tambien-llegan-a-cotahuasi",
@@ -22,9 +22,10 @@
     "2026-11-12-felicita-aprendio-a-traducir-la-libreta-de-brayan-pero-el-reglamento-nuevo-pide-otra-cosa",
     "2026-11-19-la-ultima-clase-de-matematica-de-ruth-fue-medir-el-techo-que-se-volo",
     "2026-11-26-en-el-salon-de-edith-son-once-y-diez-pueden-postular-al-coar",
-    "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular"
+    "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular",
+    "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela"
   ],
-  "latest": "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular",
+  "latest": "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela",
   "stories": {
     "2026-07-24-el-aula-de-madera-donde-ximena-aprende": {
       "previous": null,
@@ -108,6 +109,10 @@
     },
     "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular": {
       "previous": "2026-11-26-en-el-salon-de-edith-son-once-y-diez-pueden-postular-al-coar",
+      "next": "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela"
+    },
+    "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela": {
+      "previous": "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular",
       "next": null
     }
   }
