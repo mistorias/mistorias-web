@@ -21,8 +21,11 @@ a alguien del equipo. Y producción se publica solo cuando una persona lo decide
 | Desarrollo | GitHub Pages | Cada commit en `main` | Las reglas de fusión (abajo) |
 | Producción | Netlify (mistorias.pe) | Una etiqueta de versión (tag `v<versión>`) | Siempre una persona |
 
-Producción queda fuera del automatismo por costos. El tag es el único paso que la fábrica nunca da. El
-detalle está en [CLAUDE.md](../CLAUDE.md#who-merges-to-main-and-who-tags).
+Producción queda fuera del automatismo por costos: los despliegues a Netlify
+salen de una cuenta con créditos mensuales limitados, así que se hacen de forma
+planificada y cuándo hacerlos es criterio de quienes administran Mistorias. El
+tag es el único paso que la fábrica nunca da. El detalle está en
+[CLAUDE.md](../CLAUDE.md#who-merges-to-main-and-who-tags).
 
 ## El mapa completo
 
