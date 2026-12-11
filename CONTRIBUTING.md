@@ -171,16 +171,15 @@ Este sitio incluye ese repo como un **git submodule** en `content/mistorias-cont
 ### Cómo contribuir contenido
 
 1. Haz cambios y abre un PR en [`mistorias-contenido`](https://github.com/mistorias/mistorias-contenido)
-2. Una vez merged, actualiza el submodule en este repo:
-   ```bash
-   cd content/mistorias-contenido
-   git checkout main && git pull origin main
-   cd ../..
-   git add content/mistorias-contenido
-   git commit -m "chore: advance content submodule pointer"
-   git push
-   ```
-3. El CI desplegará automáticamente con el contenido actualizado
+2. Una vez fusionado, no hace falta tocar este repo: cada día el workflow
+   `actualizar-contenido.yml` avanza el submódulo y abre un PR que se fusiona
+   solo a `main` cuando pasan los checks. Para no esperar a la corrida diaria,
+   lánzalo a mano desde Actions (*Run workflow*)
+3. GitHub Pages (desarrollo) se despliega con el contenido nuevo. Producción
+   espera un tag (ver [Cortar un release](#cortar-un-release))
+
+Cómo decide la fábrica qué se fusiona solo y qué espera a una persona está en
+[docs/fabrica.md](docs/fabrica.md).
 
 ### Inicializar submodule después de clonar
 
@@ -223,7 +222,7 @@ cache actualizado junto con el cambio de contenido.
 4. Haz commits atómicos siguiendo [convenciones de commits en docs/STANDARDS.md](docs/STANDARDS.md#estándares-de-commits)
 5. Abre un PR contra `main` con descripción siguiendo [estándares de PR en docs/STANDARDS.md](docs/STANDARDS.md#estándares-de-pull-requests)
 6. El workflow de Verificación (`.github/workflows/ci.yml`) corre en tu PR: tests con cobertura, type check, build y `pnpm audit --prod`. El paso de tests es bloqueante si la cobertura no supera el 90%, y el resumen del job muestra en cuánto quedó. El paso de audit también es bloqueante a propósito, así que una advisory nueva en una dependencia pone el PR en rojo aunque no la hayas introducido tú
-7. Una vez disponibles los cambios en `main`, el sitio se despliega a GitHub Pages (desarrollo). La Publicación a producción ocurre solo al empujar una etiqueta de versión — ver [CONTEXT.md](CONTEXT.md)
+7. Una vez disponibles los cambios en `main`, el sitio se despliega a GitHub Pages (desarrollo). La Publicación a producción ocurre solo al empujar una etiqueta de versión — ver [CONTEXT.md](CONTEXT.md). El recorrido completo, con las reglas que deciden qué PR del bot se fusiona solo, está en [docs/fabrica.md](docs/fabrica.md)
 
 ### Cortar un release
 
