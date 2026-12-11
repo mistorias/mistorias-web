@@ -6,7 +6,8 @@ import {
   globToRegExp,
   maskApprovers,
   maskLogin,
-  matchesAny
+  matchesAny,
+  requireApproval
 } from "../src/lib/release/merge-policy";
 import type { Commit } from "../src/lib/release/version-bump";
 
@@ -380,5 +381,49 @@ describe("evaluateMergePolicy: rollback", () => {
 
     expect(result).toMatchObject({ bump: "none", pass: false });
     expect(result.reasons.some((reason) => reason.includes("revierte un commit que no se encontró"))).toBe(false);
+  });
+});
+
+describe("requireApproval: cuando la política no puede leer el PR", () => {
+  const motivo = "Falta la variable CONTENT_BOT_LOGIN.";
+  const approval = { login: "peterpan", userType: "User", association: "MEMBER", permission: "write", commitId: "head1" };
+  const base = { botLogins: [], approvals: [], approvers: ["peterpan"], headSha: "head1" };
+
+  it("sin aprobación queda en rojo, con el motivo y lo que falta", () => {
+    const result = requireApproval(base, motivo);
+
+    expect(result).toMatchObject({ evaluated: true, needsHuman: true, approved: false, pass: false });
+    expect(result.reasons).toEqual([
+      motivo,
+      "Falta la aprobación de una persona autorizada sobre el último commit (head1).",
+      "Nadie ha aprobado todavía. Pueden aprobar: pe***n."
+    ]);
+  });
+
+  it("una aprobación válida lo destraba, y el motivo sigue a la vista", () => {
+    const result = requireApproval({ ...base, approvals: [approval] }, motivo);
+
+    expect(result).toMatchObject({ needsHuman: true, approved: true, pass: true, reasons: [motivo] });
+  });
+
+  it("aplica las mismas condiciones que cualquier aprobación", () => {
+    const result = requireApproval({ ...base, approvals: [{ ...approval, commitId: "head0abcdef" }] }, motivo);
+
+    expect(result.pass).toBe(false);
+    expect(result.reasons).toContain("pe***n aprobó, pero sobre el commit head0ab y no sobre el último (head1).");
+  });
+
+  it("el bot no se aprueba a sí mismo, aunque esté en la lista", () => {
+    const bot = "mistorias-bot[bot]";
+    const result = requireApproval(
+      { botLogins: [bot], approvers: [bot], headSha: "head1", approvals: [{ ...approval, login: bot }] },
+      motivo
+    );
+
+    expect(result.pass).toBe(false);
+  });
+
+  it("como no se pudo leer la subida, la trata como major y sin rutas leídas", () => {
+    expect(requireApproval(base, motivo)).toMatchObject({ bump: "major", protectedPaths: [] });
   });
 });

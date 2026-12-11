@@ -1,7 +1,7 @@
 // Extensión `.ts` explícita: este script corre con `node` directo, igual que
 // scripts/next-version.ts.
 import { appendFileSync } from "node:fs";
-import { type Approval, type PolicyConfig, displayLogin, evaluateMergePolicy, maskApprovers, maskLogin } from "../src/lib/release/merge-policy.ts";
+import { type Approval, type PolicyConfig, type PolicyResult, displayLogin, evaluateMergePolicy, maskApprovers, maskLogin, requireApproval } from "../src/lib/release/merge-policy.ts";
 import { type ApiFile, type ApiReview, type ReviewApproval, latestApprovals, parseJsonList, toFileChange } from "../src/lib/release/pull-request-data.ts";
 import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts";
 
@@ -11,8 +11,8 @@ import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts"
  * que todavía no lo aprobó. Corre desde la rama base, nunca desde la del PR:
  * un PR no puede reescribir la regla con la que se juzga.
  *
- * Entorno: GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, BOT_LOGINS (coma; sin él la
- * política no se aplica), APPROVERS (coma; quiénes pueden aprobar), POLICY_PROTECTED
+ * Entorno: GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, BOT_LOGINS (coma; sin él todo
+ * PR necesita una aprobación), APPROVERS (coma; quiénes pueden aprobar), POLICY_PROTECTED
  * y POLICY_MINOR_WHEN_ADDED (arreglos JSON; opcionales: sin ellos rigen los de este
  * repositorio).
  */
@@ -45,43 +45,49 @@ const DEFAULT_CONFIG: PolicyConfig = {
   ],
   minorWhenAddedPatterns: ["src/pages/**", "src/components/**", "src/layouts/**"]
 };
-// Más commits que esto no se leen uno por uno: decide una persona.
+// Más commits que esto no se leen uno por uno: los aprueba una persona.
 const MAX_COMMITS = 30;
 
 type ApiCommit = { sha: string; commit: { message: string }; author: { login: string } | null };
+
+type Pull = { title: string; user: { login: string }; head: { sha: string } };
 
 async function main(): Promise<void> {
   const repository = required("GITHUB_REPOSITORY");
   const number = required("PR_NUMBER");
   const botLogins = splitLogins(process.env.BOT_LOGINS);
   const approvers = splitLogins(process.env.APPROVERS);
-  // Es la bandera de la política (ADR 0039): sin el login del bot no hay a quién
-  // aplicársela, y el check pasa sin evaluar. Definir `CONTENT_BOT_LOGIN` la enciende.
+  const pull = await api<Pull>(`/repos/${repository}/pulls/${number}`);
+  const approvalsOf = async (): Promise<Approval[]> =>
+    withPermissions(repository, latestApprovals(await paginate<ApiReview>(`/repos/${repository}/pulls/${number}/reviews`)), approvers);
+  const reportWith = (result: PolicyResult, approvals: readonly Approval[], apiCommits: readonly ApiCommit[] = []): void =>
+    report(describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }), result.pass);
+
+  // Sin el login del bot no se sabe qué PR es suyo. Pasar sin evaluar dejaría que
+  // una variable borrada apague la política en silencio: todo PR espera a una persona.
   if (botLogins.length === 0) {
-    return report("La política SemVer no está configurada (falta CONTENT_BOT_LOGIN): no se aplica.", true);
+    const approvals = await approvalsOf();
+    const reason = "Falta la variable CONTENT_BOT_LOGIN: sin ella no se sabe qué PR es del bot, así que todo PR necesita la aprobación de una persona.";
+    return reportWith(requireApproval({ botLogins, approvers, headSha: pull.head.sha, approvals }, reason), approvals);
+  }
+  if (!botLogins.includes(pull.user.login)) {
+    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, true);
   }
   const config: PolicyConfig = {
     protectedPatterns: parseJsonList(process.env.POLICY_PROTECTED) ?? DEFAULT_CONFIG.protectedPatterns,
     minorWhenAddedPatterns: parseJsonList(process.env.POLICY_MINOR_WHEN_ADDED) ?? DEFAULT_CONFIG.minorWhenAddedPatterns
   };
 
-  const pull = await api<{ title: string; user: { login: string }; head: { sha: string } }>(`/repos/${repository}/pulls/${number}`);
-  if (!botLogins.includes(pull.user.login)) {
-    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, true);
-  }
-
-  const files = (await paginate<ApiFile>(`/repos/${repository}/pulls/${number}/files`)).map(toFileChange);
   const apiCommits = await paginate<ApiCommit>(`/repos/${repository}/pulls/${number}/commits`);
   if (apiCommits.length > MAX_COMMITS) {
-    return report(`El PR trae ${apiCommits.length} commits (más de ${MAX_COMMITS}): lo revisa una persona.`, false);
+    const approvals = await approvalsOf();
+    const reason = `El PR trae ${apiCommits.length} commits (más de ${MAX_COMMITS}): no se leen uno por uno, así que lo aprueba una persona.`;
+    return reportWith(requireApproval({ botLogins, approvers, headSha: pull.head.sha, approvals }, reason), approvals);
   }
+  const files = (await paginate<ApiFile>(`/repos/${repository}/pulls/${number}/files`)).map(toFileChange);
   const commits = await Promise.all(apiCommits.map((entry) => toCommit(repository, entry)));
   const originals = await findReverted(repository, commits);
-  const reviews = await paginate<ApiReview>(
-    `/repos/${repository}/pulls/${number}/reviews`
-  );
-
-  const approvals = await withPermissions(repository, latestApprovals(reviews), approvers);
+  const approvals = await approvalsOf();
 
   const result = evaluateMergePolicy({
     author: pull.user.login,
@@ -97,14 +103,26 @@ async function main(): Promise<void> {
     config,
     lookup: (hash) => originals.find((commit) => commit.hash.startsWith(hash))
   });
+  reportWith(result, approvals, apiCommits);
+}
 
-  const lines = [
+type Reading = {
+  result: PolicyResult;
+  pull: Pull;
+  botLogins: readonly string[];
+  approvers: readonly string[];
+  approvals: readonly Approval[];
+  apiCommits: readonly ApiCommit[];
+};
+
+function describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }: Reading): string {
+  return [
     `Subida: **${result.bump}**. ${describeVerdict(result)}`,
     ...result.reasons.map((reason) => `- ${reason}`),
     "",
     // Lo que se leyó, para entender una decisión sin repetirla a mano: quién es
     // el autor de cada commit, y quién aprobó con qué permiso y sobre qué commit.
-    `Bot reconocido: ${botLogins.join(", ")}. Autor del PR: ${pull.user.login}. Último commit: ${pull.head.sha.slice(0, 7)}.`,
+    `Bot reconocido: ${botLogins.length > 0 ? botLogins.join(", ") : "ninguno (falta CONTENT_BOT_LOGIN)"}. Autor del PR: ${pull.user.login}. Último commit: ${pull.head.sha.slice(0, 7)}.`,
     `Pueden aprobar: ${approvers.length > 0 ? approvers.map(maskLogin).join(", ") : "nadie (falta POLICY_APPROVERS)"}.`,
     ...apiCommits.map((entry) => `Commit ${entry.sha.slice(0, 7)}: autor ${entry.author?.login ?? "desconocido"}.`),
     ...approvals.map(
@@ -112,8 +130,7 @@ async function main(): Promise<void> {
         `Aprobación de ${displayLogin(approval.login, approvers)}: cuenta ${approval.userType}, asociación ${approval.association}, permiso ${approval.permission}, sobre ${approval.commitId.slice(0, 7)}.`
     ),
     ...(approvals.length === 0 ? ["Sin aprobaciones vigentes."] : [])
-  ];
-  report(lines.join("\n"), result.pass);
+  ].join("\n");
 }
 
 // La asociación de una reseña (`MEMBER`) depende de quién la lee: con el token de

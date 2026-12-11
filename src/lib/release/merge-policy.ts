@@ -56,6 +56,9 @@ export type PolicyInput = {
   readonly lookup?: CommitLookup;
 };
 
+/** Lo que hace falta para decidir si una aprobación cuenta. */
+export type ApprovalInput = Pick<PolicyInput, "botLogins" | "approvals" | "approvers" | "headSha">;
+
 export type PolicyResult = {
   /** `false` cuando el PR no es del bot: la política no opina. */
   readonly evaluated: boolean;
@@ -133,6 +136,25 @@ export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
   return { evaluated: true, bump, protectedPaths, needsHuman, approved, pass: !needsHuman || approved, reasons };
 }
 
+/**
+ * Cuando el PR no se puede leer (falta el login del bot, o trae demasiados commits
+ * para leerlos uno por uno), la política no decide la subida: solo una persona de
+ * la lista lo deja pasar, con las mismas condiciones que cualquier aprobación. Ante
+ * la duda la subida cuenta como major.
+ */
+export function requireApproval(input: ApprovalInput, reason: string): PolicyResult {
+  const approved = input.approvals.some((approval) => rejection(approval, input) === undefined);
+  return {
+    evaluated: true,
+    bump: "major",
+    protectedPaths: [],
+    needsHuman: true,
+    approved,
+    pass: approved,
+    reasons: approved ? [reason] : [reason, ...missingApprovalReasons(input)]
+  };
+}
+
 function protectedPathsOf(input: PolicyInput): string[] {
   return input.files.map((file) => file.path).filter((filePath) => matchesAny(filePath, input.config.protectedPatterns));
 }
@@ -169,7 +191,7 @@ function commitAuthorReasons(input: PolicyInput): string[] {
   });
 }
 
-function missingApprovalReasons(input: PolicyInput): string[] {
+function missingApprovalReasons(input: ApprovalInput): string[] {
   return [
     `Falta la aprobación de una persona autorizada sobre el último commit (${shortSha(input.headSha)}).`,
     ...whyNobodyApproved(input)
@@ -235,7 +257,7 @@ function shortSha(sha: string): string {
 }
 
 /** Por qué esta aprobación no cuenta; `undefined` si cuenta. */
-function rejection(approval: Approval, input: PolicyInput): string | undefined {
+function rejection(approval: Approval, input: ApprovalInput): string | undefined {
   if (input.botLogins.includes(approval.login)) {
     return "es el propio bot y no se aprueba a sí mismo";
   }
@@ -254,7 +276,7 @@ function rejection(approval: Approval, input: PolicyInput): string | undefined {
   return undefined;
 }
 
-function whyNobodyApproved(input: PolicyInput): string[] {
+function whyNobodyApproved(input: ApprovalInput): string[] {
   if (input.approvers.length === 0) {
     return ["No hay aprobadores definidos: falta el secreto POLICY_APPROVERS."];
   }
