@@ -155,8 +155,8 @@ inesperada se explica leyendo el log.
 
 - El PR de contenido (`contenido/actualizar`) solo toca el puntero del submódulo y
   `data/story-order.json`, que no son rutas protegidas: con subida patch se fusiona
-  solo. El PR de versión (`version/subir`) toca `package.json`, que sí lo es, y se
-  fusiona a mano. Cuando se construya su auto-merge se le dará una guardia propia
+  solo (el auto-merge lo activa el propio workflow, ADR 0040). El PR de versión
+  (`version/subir`) toca `package.json`, que sí lo es, y se fusiona a mano. Cuando se construya su auto-merge se le dará una guardia propia
   (solo ese archivo, solo esa línea) en lugar de aflojar las rutas protegidas.
 - Los commits del bot tienen que salir firmados por el App (el login de
   `CONTENT_BOT_LOGIN`). Con la identidad por defecto de git salen como
