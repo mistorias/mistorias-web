@@ -427,3 +427,153 @@ describe("requireApproval: cuando la política no puede leer el PR", () => {
     expect(requireApproval(base, motivo)).toMatchObject({ bump: "major", protectedPaths: [] });
   });
 });
+
+describe("evaluateMergePolicy: lo publicado delata un none mal rotulado (ADR 0041)", () => {
+  const styleCommit = commit("style: ordena las clases", ["src/components/Tarjeta.astro"]);
+  const component = [{ path: "src/components/Tarjeta.astro", status: "modified" as const }];
+  const same = { state: "done", value: { differs: false, changedFiles: 0 } } as const;
+  const kept = { state: "done", value: { applies: true, verdict: "kept" } } as const;
+  const approval = { login: "peterpan", userType: "User", association: "MEMBER", permission: "admin", commitId: "head1" };
+  const none = (comparisons: PolicyInput["comparisons"], files: PolicyInput["files"] = component) =>
+    input({ title: "style: ordena las clases", commits: [styleCommit], files, comparisons });
+  const testsOnly = [{ path: "tests/tarjeta.spec.ts", status: "modified" as const }];
+  const noneTests = (comparisons: NonNullable<PolicyInput["comparisons"]>) =>
+    input({ title: "test: cubre la tarjeta", commits: [commit("test: cubre la tarjeta", ["tests/tarjeta.spec.ts"])], files: testsOnly, comparisons });
+
+  it("un none que no cambia lo publicado sigue pidiendo a una persona", () => {
+    const result = evaluateMergePolicy(none({ dist: same, mutation: kept }));
+
+    expect(result).toMatchObject({ bump: "none", needsHuman: true, pass: false, alert: false, waiting: [], notes: [] });
+    expect(result.reasons[0]).toContain("La subida es none");
+  });
+
+  it("un none que cambia lo publicado es una alerta, y solo una aprobación lo destraba", () => {
+    const comparisons = { dist: { state: "done", value: { differs: true, changedFiles: 3 } }, mutation: kept } as const;
+    const result = evaluateMergePolicy(none(comparisons));
+    const approved = evaluateMergePolicy({ ...none(comparisons), approvals: [approval] });
+
+    expect(result).toMatchObject({ bump: "none", needsHuman: true, pass: false, alert: true });
+    expect(result.reasons[0]).toBe(
+      "Alerta: los commits dicen none, pero cambian 3 archivos de lo publicado. Es la señal de un bot mal rotulado o de un intento de colar algo: lo revisa una persona."
+    );
+    expect(approved).toMatchObject({ alert: true, approved: true, pass: true });
+  });
+
+  it("mientras no termina la comparación, un none queda en espera aunque ya esté aprobado", () => {
+    const result = evaluateMergePolicy({ ...none({ dist: { state: "pending" }, mutation: { state: "pending" } }), approvals: [approval] });
+
+    expect(result).toMatchObject({ needsHuman: true, approved: true, pass: false, alert: false });
+    expect(result.waiting).toEqual(["la comparación de lo publicado"]);
+  });
+
+  it("si la comparación no dejó resultado, la revisa una persona y no hay alerta", () => {
+    const result = evaluateMergePolicy(none({ dist: { state: "missing" }, mutation: kept }));
+
+    expect(result).toMatchObject({ bump: "none", needsHuman: true, pass: false, waiting: [], notes: [], alert: false });
+    expect(result.reasons[0]).toBe(
+      "No se pudo comparar lo publicado (la verificación terminó sin el artefacto dist-comparison): lo revisa una persona."
+    );
+  });
+
+  it("un none de solo tests se fusiona solo si la mutación se mantiene o sube", () => {
+    const result = evaluateMergePolicy(noneTests({ dist: same, mutation: kept }));
+
+    expect(result).toMatchObject({ bump: "none", needsHuman: false, pass: true, alert: false, waiting: [] });
+    expect(result.notes).toEqual(["Solo cambia tests, no cambia lo publicado y la mutación de lo que cubren se mantiene o sube."]);
+  });
+
+  it("un none de solo tests que cambia lo publicado también es una alerta", () => {
+    const result = evaluateMergePolicy(noneTests({ dist: { state: "done", value: { differs: true, changedFiles: 1 } }, mutation: kept }));
+
+    expect(result).toMatchObject({ needsHuman: true, pass: false, alert: true, notes: [] });
+    expect(result.reasons[0]).toBe(
+      "Alerta: los commits dicen none, pero cambia 1 archivo de lo publicado. Es la señal de un bot mal rotulado o de un intento de colar algo: lo revisa una persona."
+    );
+  });
+
+  it("un none de solo tests que baja la mutación pide a una persona", () => {
+    const result = evaluateMergePolicy(noneTests({ dist: same, mutation: { state: "done", value: { applies: true, verdict: "lowered" } } }));
+
+    expect(result).toMatchObject({ needsHuman: true, pass: false, alert: false, waiting: [], notes: [] });
+    expect(result.reasons[0]).toBe("Solo cambia tests y la mutación de lo que cubren baja: lo revisa una persona.");
+  });
+
+  it("si la mutación no se pudo medir, o los tests no alcanzan código mutable, pide a una persona", () => {
+    const unmeasured = evaluateMergePolicy(noneTests({ dist: same, mutation: { state: "done", value: { applies: true, verdict: "unmeasured" } } }));
+    const unreachable = evaluateMergePolicy(noneTests({ dist: same, mutation: { state: "done", value: { applies: false } } }));
+
+    expect(unmeasured.reasons[0]).toBe("Solo cambia tests y la mutación no se pudo medir: lo revisa una persona.");
+    expect(unreachable.reasons[0]).toBe(
+      "Solo cambia tests y no alcanzan ningún .ts de src/, así que no hay mutación que comparar: lo revisa una persona."
+    );
+    expect([unmeasured.pass, unreachable.pass]).toEqual([false, false]);
+  });
+
+  it("un none de solo tests espera a las dos comparaciones, y sin la de mutación pide a una persona", () => {
+    expect(evaluateMergePolicy(noneTests({ dist: same, mutation: { state: "pending" } }))).toMatchObject({
+      bump: "none",
+      reasons: [],
+      waiting: ["la comparación de la mutación"],
+      notes: [],
+      alert: false,
+      pass: false
+    });
+    // Con la mutación lista pero lo publicado pendiente, todavía no se anota que se fusiona solo.
+    expect(evaluateMergePolicy(noneTests({ dist: { state: "pending" }, mutation: kept }))).toMatchObject({
+      waiting: ["la comparación de lo publicado"],
+      notes: [],
+      pass: false
+    });
+    expect(evaluateMergePolicy(noneTests({ dist: { state: "pending" }, mutation: { state: "pending" } })).waiting).toEqual([
+      "la comparación de lo publicado",
+      "la comparación de la mutación"
+    ]);
+    expect(evaluateMergePolicy(noneTests({ dist: same, mutation: { state: "missing" } })).reasons[0]).toBe(
+      "No se pudo comparar la mutación (la verificación terminó sin el artefacto mutation-comparison): lo revisa una persona."
+    );
+  });
+
+  it("tests junto con otros archivos piden a una persona: la mutación solo se compara en PRs de solo tests", () => {
+    const result = evaluateMergePolicy(none({ dist: same, mutation: kept }, [...testsOnly, ...component]));
+
+    expect(result.reasons[0]).toBe(
+      "Cambia tests junto con otros archivos y la mutación solo se compara en PRs de solo tests: lo revisa una persona."
+    );
+  });
+
+  it("un test que toca una ruta protegida pide a una persona aunque la mutación se mantenga", () => {
+    const result = evaluateMergePolicy({
+      ...noneTests({ dist: same, mutation: kept }),
+      config: { ...CONFIG, protectedPatterns: [...CONFIG.protectedPatterns, "**/*.md"] },
+      files: [{ path: "tests/CLAUDE.md", status: "modified" }]
+    });
+
+    expect(result).toMatchObject({ needsHuman: true, pass: false });
+    expect(result.reasons).toContain("Toca rutas protegidas: tests/CLAUDE.md.");
+  });
+
+  it("patch, minor y major no miran las comparaciones", () => {
+    const pending = { dist: { state: "pending" }, mutation: { state: "pending" } } as const;
+    const patch = evaluateMergePolicy(input({ comparisons: pending }));
+    const minor = evaluateMergePolicy(input({ title: "feat: algo", commits: [commit("feat: algo", ["src/a.ts"])], comparisons: pending }));
+
+    expect(patch).toMatchObject({ bump: "patch", pass: true, waiting: [], notes: [], alert: false });
+    expect(minor).toMatchObject({ bump: "minor", pass: false, waiting: [] });
+  });
+
+  it("sin comparaciones (un repositorio que no las produce), none pide a una persona sin esperar nada", () => {
+    const result = evaluateMergePolicy(none(undefined));
+
+    expect(result).toMatchObject({ bump: "none", needsHuman: true, waiting: [], notes: [], alert: false });
+  });
+});
+
+describe("evaluateMergePolicy y requireApproval: sin comparaciones no esperan ni anotan nada", () => {
+  it("un PR que no es del bot, o que la política no puede leer, no queda esperando", () => {
+    const human = evaluateMergePolicy(input({ author: "robinhood" }));
+    const unreadable = requireApproval({ botLogins: [], approvals: [], approvers: ["peterpan"], headSha: "head1" }, "motivo");
+
+    expect([human.waiting, human.notes, unreadable.waiting, unreadable.notes]).toEqual([[], [], [], []]);
+    expect([human.alert, unreadable.alert]).toEqual([false, false]);
+  });
+});

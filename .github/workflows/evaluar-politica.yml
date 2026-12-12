@@ -1,0 +1,98 @@
+name: Evaluar la política SemVer
+
+# Publica el check requerido `politica-semver` (ADR 0039, 0041 y 0042) sobre el
+# último commit del PR. Un PR del bot se fusiona solo si es patch sin rutas
+# protegidas, o none de solo tests que no cambia lo publicado y no baja la
+# mutación. Un none que cambia lo publicado es una alerta: check en rojo e issue
+# `alerta-seguridad`. Lo demás espera la aprobación de una persona. Para PRs de
+# personas y de Dependabot pasa sin evaluar, siempre que CONTENT_BOT_LOGIN esté
+# definida.
+#
+# Cuándo corre:
+# - `pull_request_target`, al abrir o cambiar el PR. Si la decisión depende de
+#   una comparación que todavía corre, el check queda en curso.
+# - `workflow_run` de "Verificación": al terminar, ya están los artefactos
+#   `dist-comparison` y `mutation-comparison`.
+# - `workflow_run` de "Reseña registrada": al aprobar o descartar una reseña.
+#
+# Los tres eventos ejecutan este archivo y el script tal como están en la rama
+# base: un PR no puede reescribir la regla con la que se lo juzga. No se escucha
+# `pull_request_review`: con ese evento GitHub ejecuta el workflow del PR. Nunca
+# se hace checkout del código del PR, y los artefactos (que sí produce código del
+# PR) se leen como datos con forma fija.
+#
+# El check lo firma el App de la política, no GitHub Actions (ADR 0042): un PR
+# puede agregar a un workflow un job llamado `politica-semver`, pero ese check
+# viene de Actions y el ruleset no lo acepta. La llave del App vive en el
+# environment `politica`, que solo admite la rama main: un workflow que corre
+# desde la rama de un PR no la puede leer.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_run:
+    workflows: ["Verificación", "Reseña registrada"]
+    types: [completed]
+
+permissions: {}
+
+# Una evaluación por PR a la vez; la que espera en cola es la más reciente, y lee
+# el estado del PR cuando arranca.
+concurrency:
+  group: evaluar-politica-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  evaluar:
+    name: Evaluar la política SemVer
+    # Un `workflow_run` de un push a main no tiene PR que evaluar. Si GitHub no
+    # dice de qué PR es la corrida, el script lo busca por la rama.
+    if: github.event_name == 'pull_request_target' || github.event.workflow_run.event != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: politica
+    # El token de Actions solo lee; lo que escribe (el check y la alerta) va con el
+    # token del App.
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    steps:
+      - name: Checkout del script de la política
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En los dos eventos, el último commit de la rama base.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Token del App de la política
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.POLICY_APP_PRIVATE_KEY }}
+          # Solo lo que escribe: el check y el issue de alerta.
+          permission-checks: write
+          permission-issues: write
+
+      - name: Evaluar y publicar el check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POLICY_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          BOT_LOGINS: ${{ vars.CONTENT_BOT_LOGIN }}
+          APPROVERS: ${{ secrets.POLICY_APPROVERS }}
+          COMPARE_WORKFLOW: .github/workflows/ci.yml
+          CHECK_NAME: politica-semver
+        run: node scripts/check-merge-policy.ts
