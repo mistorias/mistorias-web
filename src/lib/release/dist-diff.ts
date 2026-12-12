@@ -1,8 +1,8 @@
 // Compara dos builds del sitio para saber si un PR cambió lo que se publica.
-// Un PR cuyos commits no suben la versión (`none`) pero cambia `dist/` sí
-// cambia lo que lee la gente, así que cuenta como `patch` (ADR 0041). Es lógica
-// pura: el runner `scripts/compare-dist.ts` recorre los dos `dist/`, calcula el
-// hash de cada archivo y llama aquí.
+// Un PR cuyos commits dicen `none` (no llega al lector) pero cambia `dist/` está
+// mal rotulado: la política lo trata como una alerta, y la versión sube `patch`
+// (ADR 0041). Es lógica pura: el runner `scripts/compare-dist.ts` recorre los
+// dos `dist/`, calcula el hash de cada archivo y llama aquí.
 
 /** Ruta relativa dentro de `dist/` → hash de su contenido. */
 export type DistManifest = Readonly<Record<string, string>>;
