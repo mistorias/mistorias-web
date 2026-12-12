@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1080" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1480" role="img" aria-labelledby="t d">
 <title id="t">Reglas de fusión de politica-semver</title>
-<desc id="d">Sin la variable CONTENT_BOT_LOGIN no se sabe qué PR es del bot, y todo PR queda en rojo hasta que lo apruebe una persona. Un PR que no es del bot pasa sin evaluar. Si es del bot y trae más de 30 commits, espera a una persona. Si no, se calcula su subida SemVer. Un patch que no toca rutas protegidas y cuyos commits son todos del bot pasa solo. Cualquier otro caso necesita la aprobación, sobre el último commit, de una persona de POLICY_APPROVERS con permiso de escritura; sin ella el check queda en rojo. Con el check en verde, GitHub fusiona solo el PR de contenido (auto-merge) y la persona que aprobó fusiona el PR de versión. main despliega GitHub Pages. El tag a producción en Netlify siempre lo pone una persona.</desc>
+<desc id="d">Cada vez que se abre o cambia un PR, llega una reseña o termina la CI, evaluar-politica corre desde main y el App de la política firma el check. Sin la variable CONTENT_BOT_LOGIN todo PR queda en rojo hasta que lo apruebe una persona. Un PR que no es del bot pasa sin evaluar. Si es del bot y trae más de 30 commits, espera a una persona. Si no, se calcula su subida SemVer. Si es none: mientras se compara lo publicado, el check espera; si lo publicado cambia, hay una alerta (check rojo e issue con la etiqueta alerta-seguridad) y espera a una persona; si no cambia y solo toca tests, se fusiona solo cuando la mutación se mantiene o sube; en otro caso espera a una persona. Un patch que no toca rutas protegidas y cuyos commits son todos del bot pasa solo. Cualquier otro caso necesita la aprobación, sobre el último commit, de una persona de POLICY_APPROVERS con permiso de escritura; sin ella el check queda en rojo, y al aprobar se vuelve a evaluar. Con el check en verde, GitHub fusiona solo el PR de contenido (auto-merge) y la persona que aprobó fusiona el PR de versión. main despliega GitHub Pages. El tag a producción en Netlify siempre lo pone una persona.</desc>
 <style>
 :root{--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bg:#F2F5F8;--ink:#14202C;--muted:#566474;--line:#7C8A9A;
 --p:#7B8794;--p-bg:#FFFFFF;--d:#5845C0;--d-bg:#E8E4FA;--ok:#0A6B63;--ok-bg:#DAF1EE;--wait:#1A5FB0;--wait-bg:#DDEBFB;--stop:#B3400C;--stop-bg:#FCE9DD}
@@ -19,58 +19,78 @@ svg{background:var(--bg)}
 .lg{font:500 11px var(--sans);fill:var(--muted)}
 </style>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker></defs>
-<g class="n p"><rect x="170.0" y="20.0" width="260" height="40" rx="7"/><text x="300" y="44.0">PR abierto o actualizado</text></g>
-<path class="arr" d="M300 60 V92" marker-end="url(#ah)"/>
-<g class="n d"><polygon points="300,95.0 450.0,140 300,185.0 150.0,140"/><text x="300" y="137.0">¿Está definida</text><text x="300" y="151.0">la variable CONTENT_BOT_LOGIN?</text></g>
-<path class="arr" d="M450 140 H590" marker-end="url(#ah)"/>
-<text class="lbl" x="460" y="132" text-anchor="start">No</text>
-<g class="n stop"><rect x="590.0" y="118.0" width="260" height="44" rx="7"/><text x="720" y="137.0">No se sabe qué PR es del bot: rojo</text><text x="720" y="151.0">hasta que apruebe una persona</text></g>
-<path class="arr" d="M300 185 V217" marker-end="url(#ah)"/>
-<text class="lbl" x="308" y="204" text-anchor="start">Sí</text>
-<g class="n d"><polygon points="300,220.0 450.0,265 300,310.0 150.0,265"/><text x="300" y="262.0">¿El autor del PR</text><text x="300" y="276.0">es el bot?</text></g>
-<path class="arr" d="M450 265 H590" marker-end="url(#ah)"/>
-<text class="lbl" x="460" y="257" text-anchor="start">No</text>
-<g class="n ok"><rect x="590.0" y="237.0" width="260" height="56" rx="7"/><text x="720" y="255.0">Pasa sin evaluar: rigen las reglas</text><text x="720" y="269.0">de siempre (personas revisan,</text><text x="720" y="283.0">Dependabot va por automerge.yml)</text></g>
-<path class="arr" d="M300 310 V342" marker-end="url(#ah)"/>
-<text class="lbl" x="308" y="329" text-anchor="start">Sí</text>
-<g class="n p"><rect x="130.0" y="349.0" width="340" height="72" rx="7"/><text x="300" y="368.0">Calcula la subida SemVer: la mayor entre el título</text><text x="300" y="382.0">y los commits. Un revert hereda la de lo que revierte</text><text x="300" y="396.0">(revertir minor o major es major). Archivo nuevo en</text><text x="300" y="410.0">src/pages, components o layouts, o issue Feature ⇒ minor</text></g>
-<path class="arr" d="M300 421 V453" marker-end="url(#ah)"/>
-<g class="n wait"><rect x="590.0" y="363.0" width="260" height="44" rx="7"/><text x="720" y="382.0">Más de 30 commits: rojo aunque sea</text><text x="720" y="396.0">patch, hasta que apruebe una persona</text></g>
-<path class="arr dash" d="M470 385 H590" marker-end="url(#ah)"/>
-<path class="arr dash" d="M720 407 V487" marker-end="url(#ah)"/>
-<g class="n d"><polygon points="300,460.0 470.0,515 300,570.0 130.0,515"/><text x="300" y="505.0">¿Es patch, no toca rutas</text><text x="300" y="519.0">protegidas y todos los commits</text><text x="300" y="533.0">son del bot?</text></g>
-<path class="arr" d="M470 515 H590" marker-end="url(#ah)"/>
-<text class="lbl" x="480" y="507" text-anchor="start">No</text>
-<g class="n wait"><rect x="590.0" y="487.0" width="260" height="56" rx="7"/><text x="720" y="505.0">Necesita la aprobación de una persona:</text><text x="720" y="519.0">none, minor, major</text><text x="720" y="533.0">o ruta protegida</text></g>
-<path class="arr" d="M720 543 V577" marker-end="url(#ah)"/>
-<g class="n d"><polygon points="720,580.0 870.0,640 720,700.0 570.0,640"/><text x="720" y="623.0">¿Hay una aprobación válida?</text><text x="720" y="637.0">En POLICY_APPROVERS, cuenta de</text><text x="720" y="651.0">persona, con permiso de escritura,</text><text x="720" y="665.0">sobre el último commit</text></g>
-<path class="arr" d="M720 700 V740" marker-end="url(#ah)"/>
-<text class="lbl" x="728" y="724" text-anchor="start">No</text>
-<g class="n stop human"><rect x="625.0" y="742.0" width="190" height="56" rx="7"/><text x="720" y="760.0">Check en rojo: dice qué falta</text><text x="720" y="774.0">y espera a que apruebe</text><text x="720" y="788.0">alguien de la lista</text><g class="badge" transform="translate(811.0,744.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
-<path class="arr dash" d="M815 770 H910 V640 H872" marker-end="url(#ah)"/>
-<text class="lbl" x="906" y="735" text-anchor="end">al aprobar,</text>
-<text class="lbl" x="906" y="749" text-anchor="end">se re-evalúa</text>
-<path class="arr" d="M570 640 H480 V820 H432" marker-end="url(#ah)"/>
-<text class="lbl" x="488" y="700">Sí: el job</text>
-<text class="lbl" x="488" y="714">reintentar</text>
-<text class="lbl" x="488" y="728">re-ejecuta</text>
-<text class="lbl" x="488" y="742">el check</text>
-<path class="arr" d="M300 570 V798" marker-end="url(#ah)"/>
-<text class="lbl" x="308" y="600" text-anchor="start">Sí</text>
-<g class="n ok"><rect x="170.0" y="798.0" width="260" height="44" rx="7"/><text x="300" y="817.0">politica-semver en verde</text><text x="300" y="831.0">(junto con la CI requerida)</text></g>
-<path class="arr" d="M190 842 V886" marker-end="url(#ah)"/>
-<text class="lbl" x="182" y="862" text-anchor="end">PR de contenido</text>
-<text class="lbl" x="182" y="876" text-anchor="end">(auto-merge, ADR 0040)</text>
-<path class="arr" d="M410 842 V886" marker-end="url(#ah)"/>
-<text class="lbl" x="418" y="862">PR de versión</text>
-<text class="lbl" x="418" y="876">(sin auto-merge)</text>
-<g class="n ok"><rect x="105.0" y="888.0" width="170" height="44" rx="7"/><text x="190" y="907.0">GitHub lo fusiona</text><text x="190" y="921.0">a main</text></g>
-<g class="n wait human"><rect x="315.0" y="888.0" width="190" height="44" rx="7"/><text x="410" y="907.0">La persona que aprobó</text><text x="410" y="921.0">lo fusiona a main</text><g class="badge" transform="translate(501.0,890.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
-<path class="arr" d="M190 932 V990 H248" marker-end="url(#ah)"/>
-<path class="arr" d="M410 932 V958 H320 V974" marker-end="url(#ah)"/>
-<g class="n p"><rect x="250.0" y="975.0" width="100" height="30" rx="7"/><text x="300" y="994.0">main</text></g>
-<path class="arr" d="M350 990 H428" marker-end="url(#ah)"/>
-<g class="n ok"><rect x="430.0" y="970.0" width="170" height="40" rx="7"/><text x="515" y="987.0">GitHub Pages</text><text x="515" y="1001.0">(desarrollo)</text></g>
-<g class="n wait human"><rect x="675.0" y="968.0" width="250" height="44" rx="7"/><text x="800" y="987.0">Tag v&lt;versión&gt; → Netlify (producción):</text><text x="800" y="1001.0">siempre lo decide una persona</text><g class="badge" transform="translate(921.0,970.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
-<g class="n p"><rect x="24" y="1036" width="18" height="18" rx="4"/></g><text class="lg" x="50" y="1049">Paso</text><g class="n d"><polygon points="107,1036 116,1045 107,1054 98,1045"/></g><text class="lg" x="124.4" y="1049">Pregunta</text><g class="n ok"><rect x="199.2" y="1036" width="18" height="18" rx="4"/></g><text class="lg" x="225.2" y="1049">Avanza solo</text><g class="n wait"><rect x="319.79999999999995" y="1036" width="18" height="18" rx="4"/></g><text class="lg" x="345.79999999999995" y="1049">Espera a una persona</text><g class="n stop"><rect x="499.79999999999995" y="1036" width="18" height="18" rx="4"/></g><text class="lg" x="525.8" y="1049">Detenido</text><g class="n wait human"><rect x="600.5999999999999" y="1036" width="18" height="18" rx="4"/></g><text class="lg" x="626.5999999999999" y="1049">Borde grueso: acción de una persona</text>
+<g class="n p"><rect x="80.0" y="20.0" width="300" height="40" rx="7"/><text x="230" y="37.0">PR abierto o actualizado, una reseña</text><text x="230" y="51.0">o la CI terminada</text></g>
+<path class="arr" d="M230 60 V88" marker-end="url(#ah)"/>
+<g class="n p"><rect x="65.0" y="90.0" width="330" height="44" rx="7"/><text x="230" y="109.0">evaluar-politica corre desde main y</text><text x="230" y="123.0">el App de la política firma el check</text></g>
+<path class="arr" d="M230 134 V168" marker-end="url(#ah)"/>
+<g class="n d"><polygon points="230,170.0 380.0,215 230,260.0 80.0,215"/><text x="230" y="212.0">¿Está definida</text><text x="230" y="226.0">la variable CONTENT_BOT_LOGIN?</text></g>
+<path class="arr" d="M380 215 H560" marker-end="url(#ah)"/>
+<text class="lbl" x="390" y="207" text-anchor="start">No</text>
+<g class="n stop"><rect x="560.0" y="193.0" width="280" height="44" rx="7"/><text x="700" y="212.0">No se sabe qué PR es del bot: rojo</text><text x="700" y="226.0">hasta que apruebe una persona</text></g>
+<path class="arr" d="M230 260 V288" marker-end="url(#ah)"/>
+<text class="lbl" x="238" y="278" text-anchor="start">Sí</text>
+<g class="n d"><polygon points="230,290.0 380.0,335 230,380.0 80.0,335"/><text x="230" y="332.0">¿El autor del PR</text><text x="230" y="346.0">es el bot?</text></g>
+<path class="arr" d="M380 335 H560" marker-end="url(#ah)"/>
+<text class="lbl" x="390" y="327" text-anchor="start">No</text>
+<g class="n ok"><rect x="560.0" y="307.0" width="280" height="56" rx="7"/><text x="700" y="325.0">Pasa sin evaluar: rigen las reglas</text><text x="700" y="339.0">de siempre (personas revisan,</text><text x="700" y="353.0">Dependabot va por automerge.yml)</text></g>
+<path class="arr" d="M230 380 V417" marker-end="url(#ah)"/>
+<text class="lbl" x="238" y="402" text-anchor="start">Sí</text>
+<g class="n p"><rect x="60.0" y="419.0" width="340" height="72" rx="7"/><text x="230" y="438.0">Calcula la subida SemVer: la mayor entre el título</text><text x="230" y="452.0">y los commits. Un revert hereda la de lo que revierte</text><text x="230" y="466.0">(revertir minor o major es major). Archivo nuevo en</text><text x="230" y="480.0">src/pages, components o layouts, o issue Feature ⇒ minor</text></g>
+<path class="arr dash" d="M400 455 H560" marker-end="url(#ah)"/>
+<g class="n wait"><rect x="560.0" y="433.0" width="280" height="44" rx="7"/><text x="700" y="452.0">Más de 30 commits: rojo aunque sea</text><text x="700" y="466.0">patch, hasta que apruebe una persona</text></g>
+<path class="arr" d="M230 491 V543" marker-end="url(#ah)"/>
+<g class="n d"><polygon points="230,545.0 360.0,590 230,635.0 100.0,590"/><text x="230" y="587.0">¿La subida</text><text x="230" y="601.0">es none?</text></g>
+<path class="arr" d="M360 590 H428" marker-end="url(#ah)"/>
+<text class="lbl" x="368" y="582" text-anchor="start">Sí</text>
+<g class="n d"><polygon points="560,540.0 690.0,590 560,640.0 430.0,590"/><text x="560" y="587.0">¿Cambia lo publicado?</text><text x="560" y="601.0">(job «Comparar lo publicado»)</text></g>
+<path class="arr" d="M690 590 H783" marker-end="url(#ah)"/>
+<text class="lbl" x="698" y="582" text-anchor="start">Sí</text>
+<g class="n stop"><rect x="785.0" y="554.0" width="230" height="72" rx="7"/><text x="900" y="580.0">Alerta: check rojo y un issue</text><text x="900" y="594.0">con la etiqueta alerta-seguridad.</text><text x="900" y="608.0">Espera a una persona</text></g>
+<text class="lbl" x="552" y="662" text-anchor="end">mientras compara,</text>
+<text class="lbl" x="552" y="676" text-anchor="end">el check queda en espera</text>
+<path class="arr" d="M560 640 V673" marker-end="url(#ah)"/>
+<text class="lbl" x="568" y="660" text-anchor="start">No</text>
+<g class="n d"><polygon points="560,675.0 690.0,720 560,765.0 430.0,720"/><text x="560" y="717.0">¿Solo cambia</text><text x="560" y="731.0">tests?</text></g>
+<path class="arr" d="M690 720 H897" marker-end="url(#ah)"/>
+<text class="lbl" x="698" y="712" text-anchor="start">No</text>
+<path class="arr" d="M560 765 V793" marker-end="url(#ah)"/>
+<text class="lbl" x="568" y="782" text-anchor="start">Sí</text>
+<g class="n d"><polygon points="560,795.0 690.0,845 560,895.0 430.0,845"/><text x="560" y="835.0">¿La mutación se mantiene</text><text x="560" y="849.0">o sube? (job «Comparar</text><text x="560" y="863.0">la mutación»)</text></g>
+<path class="arr" d="M690 845 H897" marker-end="url(#ah)"/>
+<text class="lbl" x="698" y="837" text-anchor="start">No o sin medir</text>
+<path class="arr" d="M560 895 V921" marker-end="url(#ah)"/>
+<text class="lbl" x="568" y="910" text-anchor="start">Sí</text>
+<g class="n ok"><rect x="450.0" y="923.0" width="220" height="44" rx="7"/><text x="560" y="942.0">Verde: se fusiona solo</text><text x="560" y="956.0">si el PR tiene auto-merge</text></g>
+<path class="arr" d="M900 626 V1038" marker-end="url(#ah)"/>
+<text class="lbl" x="908" y="700">necesita a</text>
+<text class="lbl" x="908" y="714">una persona</text>
+<path class="arr" d="M230 635 V943" marker-end="url(#ah)"/>
+<text class="lbl" x="238" y="660" text-anchor="start">No</text>
+<g class="n d"><polygon points="230,945.0 380.0,1000 230,1055.0 80.0,1000"/><text x="230" y="990.0">¿Es patch, no toca rutas</text><text x="230" y="1004.0">protegidas y todos los</text><text x="230" y="1018.0">commits son del bot?</text></g>
+<path class="arr" d="M380 1000 H897" marker-end="url(#ah)"/>
+<text class="lbl" x="390" y="992" text-anchor="start">No</text>
+<g class="n d"><polygon points="900,1040.0 1030.0,1100 900,1160.0 770.0,1100"/><text x="900" y="1083.0">¿Hay una aprobación válida?</text><text x="900" y="1097.0">En POLICY_APPROVERS, cuenta de</text><text x="900" y="1111.0">persona, con permiso de escritura,</text><text x="900" y="1125.0">sobre el último commit</text></g>
+<path class="arr" d="M770 1100 H672" marker-end="url(#ah)"/>
+<text class="lbl" x="762" y="1092" text-anchor="end">Sí</text>
+<path class="arr" d="M230 1055 V1100 H448" marker-end="url(#ah)"/>
+<text class="lbl" x="238" y="1080" text-anchor="start">Sí</text>
+<g class="n ok"><rect x="450.0" y="1078.0" width="220" height="44" rx="7"/><text x="560" y="1097.0">politica-semver en verde</text><text x="560" y="1111.0">(junto con la CI requerida)</text></g>
+<path class="arr" d="M900 1160 V1185" marker-end="url(#ah)"/>
+<text class="lbl" x="908" y="1176" text-anchor="start">No</text>
+<g class="n stop human"><rect x="790.0" y="1187.0" width="220" height="56" rx="7"/><text x="900" y="1205.0">Check en rojo: dice qué falta.</text><text x="900" y="1219.0">Al aprobar, «Reseña registrada»</text><text x="900" y="1233.0">lo vuelve a evaluar</text><g class="badge" transform="translate(1006.0,1189.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
+<path class="arr" d="M450 1122 V1216" marker-end="url(#ah)"/>
+<text class="lbl" x="442" y="1160" text-anchor="end">PR de contenido</text>
+<text class="lbl" x="442" y="1174" text-anchor="end">(auto-merge, ADR 0040)</text>
+<path class="arr" d="M670 1122 V1216" marker-end="url(#ah)"/>
+<text class="lbl" x="678" y="1160">PR de versión</text>
+<text class="lbl" x="678" y="1174">(sin auto-merge)</text>
+<g class="n ok"><rect x="365.0" y="1218.0" width="170" height="44" rx="7"/><text x="450" y="1237.0">GitHub lo fusiona</text><text x="450" y="1251.0">a main</text></g>
+<g class="n wait human"><rect x="575.0" y="1218.0" width="190" height="44" rx="7"/><text x="670" y="1237.0">La persona que aprobó</text><text x="670" y="1251.0">lo fusiona a main</text><g class="badge" transform="translate(761.0,1220.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
+<path class="arr" d="M450 1262 V1320 H508" marker-end="url(#ah)"/>
+<path class="arr" d="M670 1262 V1320 H612" marker-end="url(#ah)"/>
+<g class="n p"><rect x="510.0" y="1305.0" width="100" height="30" rx="7"/><text x="560" y="1324.0">main</text></g>
+<path class="arr" d="M560 1335 V1371" marker-end="url(#ah)"/>
+<g class="n ok"><rect x="465.0" y="1375.0" width="190" height="40" rx="7"/><text x="560" y="1392.0">GitHub Pages</text><text x="560" y="1406.0">(desarrollo)</text></g>
+<g class="n wait human"><rect x="730.0" y="1373.0" width="260" height="44" rx="7"/><text x="860" y="1392.0">Tag v&lt;versión&gt; → Netlify (producción):</text><text x="860" y="1406.0">siempre lo decide una persona</text><g class="badge" transform="translate(986.0,1375.0)"><circle r="10"/><path d="M-4 -6 V6.5 L-1 3.8 L1.2 8.6 L3 7.8 L0.9 3.2 L5 3.2 Z"/></g></g>
+<g class="n p"><rect x="24" y="1436" width="18" height="18" rx="4"/></g><text class="lg" x="50" y="1449">Paso</text><g class="n d"><polygon points="107,1436 116,1445 107,1454 98,1445"/></g><text class="lg" x="124.4" y="1449">Pregunta</text><g class="n ok"><rect x="199.2" y="1436" width="18" height="18" rx="4"/></g><text class="lg" x="225.2" y="1449">Avanza solo</text><g class="n wait"><rect x="319.79999999999995" y="1436" width="18" height="18" rx="4"/></g><text class="lg" x="345.79999999999995" y="1449">Espera a una persona</text><g class="n stop"><rect x="499.79999999999995" y="1436" width="18" height="18" rx="4"/></g><text class="lg" x="525.8" y="1449">Detenido</text><g class="n wait human"><rect x="600.5999999999999" y="1436" width="18" height="18" rx="4"/></g><text class="lg" x="626.5999999999999" y="1449">Borde grueso: acción de una persona</text>
 </svg>

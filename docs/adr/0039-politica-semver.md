@@ -2,7 +2,9 @@
 
 ## Estado
 
-Aceptado
+Aceptado. Dónde corre el check y quién lo firma (puntos 3 y "Dos eventos, un solo
+resultado") lo reemplaza el [ADR 0042](0042-el-check-de-la-politica-lo-firma-un-app-propio.md);
+qué pasa con un `none`, el [ADR 0041](0041-lo-publicado-alerta-y-sube-la-version.md).
 
 ## Contexto
 
@@ -35,6 +37,9 @@ Un PR del bot **espera a una persona** si:
   decide una persona).
 
 Solo se fusiona sola una subida **`patch`** sin nada de lo anterior.
+
+> Matizado por el ADR 0041: un `none` que solo toca `tests/`, sin cambiar lo
+> publicado y sin bajar la mutación, también se fusiona solo.
 
 **`none` también pide a una persona.** `none` es lo que no llega a los lectores
 (pruebas, documentos, configuración), y eso no lo hace inofensivo: ahí viven las
@@ -69,6 +74,9 @@ release, una funcionalidad y su revert se anulan: la versión no sube por algo q
 nunca salió (`next-version.ts`).
 
 ### 3. Dónde corre
+
+> Reemplazado por el ADR 0042: la reseña también podía correr el workflow del PR, y
+> un job del PR podía publicar un check con el mismo nombre.
 
 `pull_request_target` ejecuta el workflow de la rama base, y el script se baja de
 la base: un PR no puede reescribir la regla con la que se lo juzga. El job no
@@ -137,6 +145,9 @@ diagnosticar.
 **Qué dice el check.** Cada motivo nombra su causa: el commit y quién lo escribió, y
 por cada aprobación que no cuenta, por qué (no está en la lista, es un bot, no tiene
 permiso, aprobó otro commit). Si nadie aprobó, dice quiénes pueden hacerlo, enmascarados.
+
+> Reemplazado por el ADR 0042: ya no hay trabajo `reintentar`; una reseña dispara
+> "Reseña registrada" y su `workflow_run` vuelve a evaluar.
 
 **Dos eventos, un solo resultado.** El check lo producen `pull_request_target` (al
 abrir o cambiar el PR) y `pull_request_review` (al aprobar). GitHub los cuenta por
