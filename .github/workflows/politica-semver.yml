@@ -1,25 +1,17 @@
 name: Política SemVer
 
-# Check requerido `politica-semver` (ADR 0039). Decide si un PR del bot puede
-# fusionarse solo (subida patch, sin rutas protegidas) o espera a una
-# persona (none, minor, major, ruta protegida, más de 30 commits). Para PRs de
-# personas y de Dependabot pasa sin evaluar, siempre que CONTENT_BOT_LOGIN esté
-# definida: sin ella no se sabe qué PR es del bot y todo PR espera a una
-# persona. Con el auto-merge activado, GitHub retiene el PR hasta que
-# este check pase; la aprobación de una persona sobre el último commit lo pasa.
+# Versión reutilizable de la política (ADR 0039), para que mistorias-contenido la
+# llame con `workflow_call`, fijada por SHA, y haya una sola implementación. El
+# job se llama `politica-semver` y su resultado es el check: falla si el PR del
+# bot necesita a una persona que todavía no lo aprobó.
 #
-# Dónde corre importa: `pull_request_target` ejecuta el workflow de la rama BASE,
-# y el script se baja también de la base. Un PR no puede reescribir la regla con
-# la que se lo juzga. Nunca se hace checkout del código del PR.
-#
-# También es reutilizable: mistorias-contenido lo llama con `workflow_call`,
-# fijado por SHA, para que haya una sola implementación de la política.
+# En mistorias-web la política corre desde evaluar-politica.yml, que publica el
+# check por la API con el App de la política (ADR 0042). Este archivo ya no
+# escucha eventos propios: un job llamado `politica-semver` que quedara omitido
+# en algún evento de web crearía un check "skipped", y GitHub cuenta "skipped"
+# como aprobado en un check requerido.
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
   workflow_call:
     inputs:
       tools-ref:
@@ -49,8 +41,6 @@ on:
 
 permissions: {}
 
-# Una cola por evento: la re-ejecución que lanza `reintentar` (abajo) no debe
-# cancelar la ejecución de la reseña que la está pidiendo.
 concurrency:
   group: politica-semver-${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -65,13 +55,13 @@ jobs:
       pull-requests: read
       issues: read
     steps:
-      # El script y su configuración salen de la base (o del SHA fijado por
-      # quien nos llama), nunca de la rama del PR.
+      # El script sale del SHA de mistorias-web que fija quien nos llama, nunca
+      # de la rama del PR.
       - name: Checkout del script de la política
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: mistorias/mistorias-web
-          ref: ${{ inputs.tools-ref || github.event.pull_request.base.sha }}
+          ref: ${{ inputs.tools-ref }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -85,40 +75,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BOT_LOGINS: ${{ inputs.bot-logins || vars.CONTENT_BOT_LOGIN }}
+          BOT_LOGINS: ${{ inputs.bot-logins }}
           APPROVERS: ${{ secrets.POLICY_APPROVERS }}
           POLICY_PROTECTED: ${{ inputs.protected-patterns }}
           POLICY_MINOR_WHEN_ADDED: ${{ inputs.minor-when-added }}
         run: node scripts/check-merge-policy.ts
-
-  # Dos eventos producen este check: `pull_request_target` (al abrir o cambiar el
-  # PR) y `pull_request_review` (al aprobar). GitHub los cuenta por separado y el
-  # rojo de la primera ejecución no se borra porque la segunda pase. Cuando una
-  # aprobación hace pasar a la política, este trabajo re-ejecuta la corrida
-  # fallida de `pull_request_target`: su resultado se reemplaza y el PR queda
-  # verde. Solo este trabajo tiene `actions: write`.
-  reintentar:
-    name: reintentar-politica
-    if: github.event_name == 'pull_request_review'
-    needs: politica-semver
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Re-ejecutar la evaluación que quedó en rojo
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          ids=$(gh api "repos/${REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request_target&per_page=30" \
-            --jq '.workflow_runs[] | select(.path == ".github/workflows/politica-semver.yml" and .conclusion == "failure") | .id')
-          if [ -z "$ids" ]; then
-            echo "No hay ejecuciones fallidas de pull_request_target que re-ejecutar."
-            exit 0
-          fi
-          for id in $ids; do
-            echo "Re-ejecutando la corrida ${id}."
-            gh api -X POST "repos/${REPOSITORY}/actions/runs/${id}/rerun-failed-jobs"
-          done

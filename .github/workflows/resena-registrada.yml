@@ -1,0 +1,25 @@
+name: Reseña registrada
+
+# Solo avisa que alguien reseñó un PR, para que evaluar-politica.yml vuelva a
+# evaluarlo con `workflow_run`. No evalúa nada aquí: con `pull_request_review`,
+# GitHub ejecuta el workflow tal como está en el PR (su merge commit), así que un
+# PR podría reescribirlo. Por eso este job no tiene permisos ni secretos, y lo
+# peor que logra un PR que lo cambie es disparar una evaluación más (ADR 0042).
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  registrar:
+    name: Registrar la reseña
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Avisar a la política
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          echo "Reseña registrada en el PR #${PR_NUMBER}: la política se vuelve a evaluar."
