@@ -1,8 +1,23 @@
 // Extensión `.ts` explícita: este script corre con `node` directo, igual que
 // scripts/next-version.ts.
-import { appendFileSync } from "node:fs";
-import { type Approval, type PolicyConfig, type PolicyResult, displayLogin, evaluateMergePolicy, maskApprovers, maskLogin, requireApproval } from "../src/lib/release/merge-policy.ts";
-import { type ApiFile, type ApiReview, type ReviewApproval, latestApprovals, parseJsonList, toFileChange } from "../src/lib/release/pull-request-data.ts";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { type Approval, type Comparison, type Comparisons, type PolicyConfig, type PolicyResult, displayLogin, evaluateMergePolicy, maskApprovers, maskLogin, requireApproval } from "../src/lib/release/merge-policy.ts";
+import {
+  type ApiFile,
+  type ApiReview,
+  type ApiWorkflowRun,
+  type ReviewApproval,
+  latestApprovals,
+  latestCiRun,
+  parseDistComparison,
+  parseJsonList,
+  parseMutationComparison,
+  toComparison,
+  toFileChange
+} from "../src/lib/release/pull-request-data.ts";
 import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts";
 
 /**
@@ -11,17 +26,30 @@ import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts"
  * que todavía no lo aprobó. Corre desde la rama base, nunca desde la del PR:
  * un PR no puede reescribir la regla con la que se juzga.
  *
- * Entorno: GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, BOT_LOGINS (coma; sin él todo
+ * Entorno: GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER (o HEAD_OWNER y HEAD_BRANCH,
+ * para buscar el PR abierto de esa rama), BOT_LOGINS (coma; sin él todo
  * PR necesita una aprobación), APPROVERS (coma; quiénes pueden aprobar), POLICY_PROTECTED
  * y POLICY_MINOR_WHEN_ADDED (arreglos JSON; opcionales: sin ellos rigen los de este
  * repositorio).
+ *
+ * Opcionales: COMPARE_WORKFLOW, la ruta del workflow de verificación cuyos
+ * artefactos `dist-comparison` y `mutation-comparison` deciden un `none` (ADR
+ * 0041); CHECK_NAME, el check que se publica por la API sobre el último commit del
+ * PR en lugar de fallar el job, y POLICY_TOKEN, el token del App de la política con
+ * el que se publica ese check y se abre la alerta (ADR 0042). Sin ellos, todo
+ * funciona como en el ADR 0039.
  */
 const DEFAULT_CONFIG: PolicyConfig = {
   protectedPatterns: [
     ".github/**",
     ".claude/**",
     ".devcontainer/**",
-    "CLAUDE.md",
+    // La documentación y los documentos que guían a los agentes (CLAUDE.md,
+    // AGENTS.md, los de tests/ y src/lib/content/): cambian lo que se hace después
+    // aunque no cambien lo publicado (ADR 0041).
+    "docs/**",
+    "*.md",
+    "**/*.md",
     "Dockerfile",
     "docker-entrypoint.sh",
     "netlify.toml",
@@ -47,6 +75,8 @@ const DEFAULT_CONFIG: PolicyConfig = {
 };
 // Más commits que esto no se leen uno por uno: los aprueba una persona.
 const MAX_COMMITS = 30;
+// Los artefactos son un JSON de pocas líneas: uno más grande no se descarga.
+const MAX_ARTIFACT_BYTES = 64 * 1024;
 
 type ApiCommit = { sha: string; commit: { message: string }; author: { login: string } | null };
 
@@ -54,14 +84,18 @@ type Pull = { title: string; user: { login: string }; head: { sha: string } };
 
 async function main(): Promise<void> {
   const repository = required("GITHUB_REPOSITORY");
-  const number = required("PR_NUMBER");
+  const number = process.env.PR_NUMBER || (await pullRequestOfBranch(repository));
+  if (!number) {
+    return console.log("La corrida no corresponde a un PR abierto: no hay nada que evaluar.");
+  }
   const botLogins = splitLogins(process.env.BOT_LOGINS);
   const approvers = splitLogins(process.env.APPROVERS);
   const pull = await api<Pull>(`/repos/${repository}/pulls/${number}`);
+  evaluatedHeadSha = pull.head.sha;
   const approvalsOf = async (): Promise<Approval[]> =>
     withPermissions(repository, latestApprovals(await paginate<ApiReview>(`/repos/${repository}/pulls/${number}/reviews`)), approvers);
-  const reportWith = (result: PolicyResult, approvals: readonly Approval[], apiCommits: readonly ApiCommit[] = []): void =>
-    report(describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }), result.pass);
+  const reportWith = (result: PolicyResult, approvals: readonly Approval[], apiCommits: readonly ApiCommit[] = []): Promise<void> =>
+    report(describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }), outcomeOf(result), pull.head.sha, titleOf(result));
 
   // Sin el login del bot no se sabe qué PR es suyo. Pasar sin evaluar dejaría que
   // una variable borrada apague la política en silencio: todo PR espera a una persona.
@@ -71,7 +105,7 @@ async function main(): Promise<void> {
     return reportWith(requireApproval({ botLogins, approvers, headSha: pull.head.sha, approvals }, reason), approvals);
   }
   if (!botLogins.includes(pull.user.login)) {
-    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, true);
+    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, "pass", pull.head.sha);
   }
   const config: PolicyConfig = {
     protectedPatterns: parseJsonList(process.env.POLICY_PROTECTED) ?? DEFAULT_CONFIG.protectedPatterns,
@@ -101,9 +135,123 @@ async function main(): Promise<void> {
     approvers,
     headSha: pull.head.sha,
     config,
-    lookup: (hash) => originals.find((commit) => commit.hash.startsWith(hash))
+    lookup: (hash) => originals.find((commit) => commit.hash.startsWith(hash)),
+    comparisons: await comparisonsOf(repository, pull.head.sha)
   });
-  reportWith(result, approvals, apiCommits);
+  if (result.alert) {
+    await raiseAlert(repository, Number(number));
+  }
+  return reportWith(result, approvals, apiCommits);
+}
+
+const ALERT_LABEL = "alerta-seguridad";
+
+/**
+ * Un `none` que cambia lo publicado abre un issue con la etiqueta
+ * `alerta-seguridad`, uno por PR (ADR 0041), para que quien sigue el repositorio
+ * se entere fuera del PR. Solo nombra el PR: ningún texto que venga del PR (títulos,
+ * mensajes, rutas) llega al issue, porque podría mencionar a alguien o enlazar a
+ * cualquier lado.
+ */
+async function raiseAlert(repository: string, number: number): Promise<void> {
+  const title = `Alerta: el PR #${number} dice none y cambia lo publicado`;
+  // También los cerrados: si una persona ya revisó y cerró la alerta, no se repite.
+  const existing = await paginate<{ title: string }>(`/repos/${repository}/issues?state=all&labels=${ALERT_LABEL}`);
+  if (existing.some((issue) => issue.title === title)) {
+    return;
+  }
+  const body = [
+    `Los commits del PR #${number} dicen \`none\` (no llega al lector), pero la comparación de lo publicado encontró archivos distintos en \`dist/\`.`,
+    "",
+    "Es la señal de un bot mal rotulado o de un intento de colar un cambio sin revisión (ADR 0041). Antes de aprobar el PR, revisa qué cambia en el sitio y quién escribió los commits. Si el bot no se equivocó, puede estar comprometido: rota su llave.",
+    "",
+    "El check `politica-semver` del PR tiene el detalle."
+  ].join("\n");
+  await write(`/repos/${repository}/issues`, { title, body, labels: [ALERT_LABEL] });
+}
+
+/**
+ * Con `workflow_run`, GitHub a veces no dice de qué PR es la corrida (por
+ * ejemplo, si la rama viene de un fork). Se busca el PR abierto de esa rama;
+ * sin él, no hay nada que evaluar.
+ */
+async function pullRequestOfBranch(repository: string): Promise<string | undefined> {
+  const owner = process.env.HEAD_OWNER;
+  const branch = process.env.HEAD_BRANCH;
+  if (!owner || !branch) {
+    return undefined;
+  }
+  const pulls = await api<{ number: number }[]>(
+    `/repos/${repository}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`
+  );
+  return pulls[0] ? String(pulls[0].number) : undefined;
+}
+
+type ApiArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean };
+
+/**
+ * Lo que dejó la verificación del último commit (ADR 0041). Pendiente mientras
+ * corre; si terminó sin un artefacto, o con uno que no tiene la forma esperada,
+ * ese falta y decide una persona.
+ */
+async function comparisonsOf(repository: string, headSha: string): Promise<Comparisons | undefined> {
+  const workflow = process.env.COMPARE_WORKFLOW;
+  if (!workflow) {
+    return undefined;
+  }
+  const { workflow_runs: runs } = await api<{ workflow_runs: ApiWorkflowRun[] }>(
+    `/repos/${repository}/actions/runs?head_sha=${headSha}&event=pull_request&per_page=100`
+  );
+  const run = latestCiRun(runs, workflow);
+  const completed = run?.status === "completed";
+  const artifacts =
+    completed && run
+      ? (await api<{ artifacts: ApiArtifact[] }>(`/repos/${repository}/actions/runs/${run.id}/artifacts?per_page=100`)).artifacts
+      : [];
+  const comparison = async <T>(name: string, parse: (raw: unknown) => T): Promise<Comparison<T>> => {
+    try {
+      return toComparison(completed, await artifactJson(repository, artifacts, name), parse);
+    } catch (error) {
+      // Un artefacto que no se puede leer cuenta como que falta: decide una persona.
+      console.error(`El artefacto ${name} no se pudo leer: ${error instanceof Error ? error.message : String(error)}`);
+      return { state: "missing" };
+    }
+  };
+  return {
+    dist: await comparison("dist-comparison", parseDistComparison),
+    mutation: await comparison("mutation-comparison", parseMutationComparison)
+  };
+}
+
+/** El JSON que trae un artefacto (un zip con `<nombre>.json`); `undefined` si no está. */
+async function artifactJson(repository: string, artifacts: readonly ApiArtifact[], name: string): Promise<unknown> {
+  const artifact = artifacts.find((entry) => entry.name === name && !entry.expired);
+  if (!artifact) {
+    return undefined;
+  }
+  if (artifact.size_in_bytes > MAX_ARTIFACT_BYTES) {
+    throw new Error(`pesa ${artifact.size_in_bytes} bytes, más de ${MAX_ARTIFACT_BYTES}`);
+  }
+  // GitHub responde con una redirección a un almacenamiento con URL firmada. Se
+  // sigue a mano y sin el token: la URL ya trae el permiso, y el token no tiene
+  // por qué salir de la API.
+  const redirect = await fetch(`${apiUrl()}/repos/${repository}/actions/artifacts/${artifact.id}/zip`, {
+    headers: headers(),
+    redirect: "manual"
+  });
+  const location = redirect.headers.get("location");
+  if (redirect.status !== 302 || !location) {
+    throw new Error(`GitHub respondió ${redirect.status} al pedir la descarga`);
+  }
+  const response = await fetch(location);
+  if (!response.ok) {
+    throw new Error(`el almacenamiento respondió ${response.status} al bajarlo`);
+  }
+  const zip = path.join(mkdtempSync(path.join(tmpdir(), "artefacto-")), "artefacto.zip");
+  writeFileSync(zip, Buffer.from(await response.arrayBuffer()));
+  // `unzip -p` escribe el contenido a la salida, sin crear archivos ni seguir rutas del zip.
+  const text = execFileSync("unzip", ["-p", zip, `${name}.json`], { encoding: "utf8", maxBuffer: MAX_ARTIFACT_BYTES });
+  return JSON.parse(text);
 }
 
 type Reading = {
@@ -119,6 +267,7 @@ function describeResult({ result, pull, botLogins, approvers, approvals, apiComm
   return [
     `Subida: **${result.bump}**. ${describeVerdict(result)}`,
     ...result.reasons.map((reason) => `- ${reason}`),
+    ...result.notes.map((note) => `- ${note}`),
     "",
     // Lo que se leyó, para entender una decisión sin repetirla a mano: quién es
     // el autor de cada commit, y quién aprobó con qué permiso y sobre qué commit.
@@ -215,9 +364,9 @@ async function api<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-function describeVerdict(result: { needsHuman: boolean; approved: boolean }): string {
+function describeVerdict(result: PolicyResult): string {
   if (!result.needsHuman) {
-    return "Puede fusionarse sola.";
+    return result.waiting.length > 0 ? `Espera ${result.waiting.join(" y ")}.` : "Puede fusionarse sola.";
   }
   return result.approved ? "Necesita a una persona y ya la aprobó una autorizada." : "Necesita a una persona.";
 }
@@ -226,8 +375,8 @@ function splitLogins(raw: string | undefined): string[] {
   return (raw ?? "").split(",").map((login) => login.trim()).filter(Boolean);
 }
 
-function headers(): Record<string, string> {
-  return { Authorization: `Bearer ${required("GH_TOKEN")}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+function headers(token = required("GH_TOKEN")): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
 }
 
 function apiUrl(): string {
@@ -242,18 +391,84 @@ function required(name: string): string {
   return value;
 }
 
-function report(markdown: string, pass: boolean): void {
+type Outcome = "pass" | "fail" | "waiting";
+
+// El último commit del PR, en cuanto se conoce: ahí va también el check de error.
+let evaluatedHeadSha: string | undefined;
+
+function outcomeOf(result: PolicyResult): Outcome {
+  if (result.pass) {
+    return "pass";
+  }
+  // Queda en curso solo si lo único que falta es una comparación; si además falta
+  // una aprobación, el check está en rojo y lo dice.
+  return result.waiting.length > 0 && (!result.needsHuman || result.approved) ? "waiting" : "fail";
+}
+
+function titleOf(result: PolicyResult): string | undefined {
+  return result.alert && !result.pass ? "Alerta: un none cambia lo publicado" : undefined;
+}
+
+/**
+ * Sin CHECK_NAME, el resultado es el del job: falla si el PR no pasa. Con él, el
+ * resultado se publica como un check sobre el último commit del PR y el job
+ * termina bien: así el check requerido sale del mismo lugar sea cual sea el evento
+ * (ADR 0042), y un PR que espera una comparación queda en curso, no en rojo.
+ */
+async function report(markdown: string, outcome: Outcome, headSha: string, title?: string): Promise<void> {
   console.log(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Política SemVer\n\n${markdown}\n`);
   }
-  if (!pass) {
-    process.exitCode = 1;
+  const checkName = process.env.CHECK_NAME;
+  if (!checkName) {
+    if (outcome !== "pass") {
+      process.exitCode = 1;
+    }
+    return;
+  }
+  const titles: Record<Outcome, string> = {
+    pass: "Puede fusionarse",
+    fail: "Necesita a una persona",
+    waiting: "Esperando la verificación"
+  };
+  await publishCheck(checkName, headSha, outcome, title ?? titles[outcome], markdown);
+}
+
+async function publishCheck(name: string, headSha: string, outcome: Outcome, title: string, summary: string): Promise<void> {
+  const repository = required("GITHUB_REPOSITORY");
+  const body =
+    outcome === "waiting"
+      ? { name, head_sha: headSha, status: "in_progress", output: { title, summary } }
+      : { name, head_sha: headSha, status: "completed", conclusion: outcome === "pass" ? "success" : "failure", output: { title, summary } };
+  await write(`/repos/${repository}/check-runs`, body);
+}
+
+/**
+ * Escribe en GitHub con POLICY_TOKEN, el token del App de la política (ADR 0042):
+ * el check que firma ese App es el único que acepta el ruleset, así que un job de
+ * un PR no puede publicar uno que cuente. Todo lo demás se lee con GH_TOKEN.
+ */
+async function write(path: string, body: object): Promise<void> {
+  const response = await fetch(`${apiUrl()}${path}`, {
+    method: "POST",
+    headers: headers(required("POLICY_TOKEN")),
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    throw new Error(`GitHub respondió ${response.status} al escribir en ${path}`);
   }
 }
 
-
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+main().catch(async (error: unknown) => {
+  const approvers = splitLogins(process.env.APPROVERS);
+  const message = maskApprovers(error instanceof Error ? error.message : String(error), approvers);
+  console.error(message);
   process.exitCode = 1;
+  // Si se publica el check, el error también va ahí: el PR no queda esperando un
+  // check que nunca llega sin que nadie sepa por qué.
+  const headSha = evaluatedHeadSha ?? process.env.HEAD_SHA;
+  if (process.env.CHECK_NAME && headSha) {
+    await publishCheck(process.env.CHECK_NAME, headSha, "fail", "La política no pudo evaluar el PR", message).catch(() => undefined);
+  }
 });
