@@ -2,6 +2,8 @@
 // el clasificador de `version-bump.ts`, el mismo que decide la versión: así la
 // regla del merge y la de la versión no pueden divergir. Es lógica pura; el
 // runner `scripts/check-merge-policy.ts` junta los datos de GitHub y la llama.
+import type { MutationVerdict } from "./mutation-comparison.ts";
+import { onlyTestsChanged } from "./mutation-comparison.ts";
 import {
   type Bump,
   type Commit,
@@ -35,6 +37,23 @@ export type PolicyConfig = {
   readonly minorWhenAddedPatterns: readonly string[];
 };
 
+/** El resultado de una comparación que produce la verificación (ADR 0041). */
+export type Comparison<T> =
+  | { readonly state: "pending" }
+  | { readonly state: "missing" }
+  | { readonly state: "done"; readonly value: T };
+
+/** ¿El `dist/` de producción de la cabeza difiere del de la base, y en cuántos archivos? */
+export type DistOutcome = { readonly differs: boolean; readonly changedFiles: number };
+
+/** En un PR de solo tests, si la comparación aplica y cómo queda la mutación de lo que cubren. */
+export type MutationOutcome = { readonly applies: boolean; readonly verdict?: MutationVerdict };
+
+export type Comparisons = {
+  readonly dist: Comparison<DistOutcome>;
+  readonly mutation: Comparison<MutationOutcome>;
+};
+
 export type PolicyInput = {
   readonly author: string;
   readonly botLogins: readonly string[];
@@ -54,6 +73,11 @@ export type PolicyInput = {
   readonly headSha: string;
   readonly config: PolicyConfig;
   readonly lookup?: CommitLookup;
+  /**
+   * Las comparaciones de la verificación. Sin ellas (un repositorio que no las
+   * produce), `none` siempre pide a una persona, como antes del ADR 0041.
+   */
+  readonly comparisons?: Comparisons;
 };
 
 /** Lo que hace falta para decidir si una aprobación cuenta. */
@@ -67,7 +91,14 @@ export type PolicyResult = {
   readonly needsHuman: boolean;
   readonly approved: boolean;
   readonly pass: boolean;
+  /** Por qué necesita a una persona. */
   readonly reasons: readonly string[];
+  /** Comparaciones que todavía no terminan: mientras haya alguna, el check queda en curso. */
+  readonly waiting: readonly string[];
+  /** Lo que la política decidió por las comparaciones y no pide nada a nadie. */
+  readonly notes: readonly string[];
+  /** Un `none` que cambia lo publicado: rótulo equivocado o intento de colar algo. */
+  readonly alert: boolean;
 };
 
 const APPROVER_PERMISSIONS: ReadonlySet<string> = new Set(["admin", "maintain", "write"]);
@@ -114,7 +145,10 @@ const NOT_A_BOT_PULL_REQUEST: PolicyResult = {
   needsHuman: false,
   approved: false,
   pass: true,
-  reasons: ["El PR no es del bot: la política no se aplica."]
+  reasons: ["El PR no es del bot: la política no se aplica."],
+  waiting: [],
+  notes: [],
+  alert: false
 };
 
 export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
@@ -123,17 +157,100 @@ export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
   }
 
   const reasons: string[] = [];
-  const bump = bumpOfPullRequest(input, reasons);
+  const committedBump = bumpOfPullRequest(input, reasons);
   const protectedPaths = protectedPathsOf(input);
-  reasons.push(...bumpReasons(bump), ...protectedPathReasons(protectedPaths), ...commitAuthorReasons(input));
+  const decided =
+    committedBump === "none" && input.comparisons
+      ? decideNone(input.comparisons, input.files.map((file) => file.path))
+      : { reasons: bumpReasons(committedBump), waiting: [], notes: [], alert: false };
+  reasons.push(...decided.reasons, ...protectedPathReasons(protectedPaths), ...commitAuthorReasons(input));
 
   const needsHuman = reasons.length > 0;
   const approved = input.approvals.some((approval) => rejection(approval, input) === undefined);
   if (needsHuman && !approved) {
     reasons.push(...missingApprovalReasons(input));
   }
+  // Mientras falta una comparación no se decide, ni siquiera con una aprobación: la
+  // persona tiene que ver la alerta antes de que su aprobación cuente.
+  const pass = (!needsHuman || approved) && decided.waiting.length === 0;
+  return {
+    evaluated: true,
+    bump: committedBump,
+    protectedPaths,
+    needsHuman,
+    approved,
+    pass,
+    reasons,
+    waiting: decided.waiting,
+    notes: decided.notes,
+    alert: decided.alert
+  };
+}
 
-  return { evaluated: true, bump, protectedPaths, needsHuman, approved, pass: !needsHuman || approved, reasons };
+type NoneDecision = { reasons: string[]; waiting: string[]; notes: string[]; alert: boolean };
+
+/**
+ * Un `none` pide a una persona, y si cambia lo publicado además es una alerta
+ * (ADR 0041). La única excepción es un PR de solo tests que no cambia lo publicado
+ * y no baja la mutación: agrega red, así que se fusiona solo. Las rutas
+ * protegidas se miran aparte, como en cualquier subida.
+ */
+function decideNone(comparisons: Comparisons, paths: readonly string[]): NoneDecision {
+  const { dist, mutation } = comparisons;
+  const waiting = dist.state === "pending" ? ["la comparación de lo publicado"] : [];
+  if (dist.state === "missing") {
+    return { reasons: [missingArtifact("lo publicado", "dist-comparison")], waiting, notes: [], alert: false };
+  }
+  if (dist.state === "done" && dist.value.differs) {
+    return { reasons: [alertReason(dist.value.changedFiles)], waiting, notes: [], alert: true };
+  }
+  if (onlyTestsChanged(paths)) {
+    const tests = decideTestsOnly(mutation);
+    // La nota de "se fusiona solo" vale cuando ya se sabe que lo publicado no cambia.
+    return { ...tests, waiting: [...waiting, ...tests.waiting], notes: waiting.length > 0 ? [] : tests.notes };
+  }
+  const reason = paths.some((filePath) => filePath.startsWith("tests/"))
+    ? "Cambia tests junto con otros archivos y la mutación solo se compara en PRs de solo tests: lo revisa una persona."
+    : bumpReasons("none")[0];
+  return { reasons: [reason], waiting, notes: [], alert: false };
+}
+
+function alertReason(changedFiles: number): string {
+  const files = changedFiles === 1 ? "cambia 1 archivo" : `cambian ${changedFiles} archivos`;
+  return `Alerta: los commits dicen none, pero ${files} de lo publicado. Es la señal de un bot mal rotulado o de un intento de colar algo: lo revisa una persona.`;
+}
+
+function decideTestsOnly(mutation: Comparisons["mutation"]): NoneDecision {
+  if (mutation.state === "pending") {
+    return { reasons: [], waiting: ["la comparación de la mutación"], notes: [], alert: false };
+  }
+  if (mutation.state === "missing") {
+    return needsPerson(missingArtifact("la mutación", "mutation-comparison"));
+  }
+  if (!mutation.value.applies) {
+    return needsPerson("Solo cambia tests y no alcanzan ningún .ts de src/, así que no hay mutación que comparar: lo revisa una persona.");
+  }
+  if (mutation.value.verdict === "kept") {
+    return {
+      reasons: [],
+      waiting: [],
+      notes: ["Solo cambia tests, no cambia lo publicado y la mutación de lo que cubren se mantiene o sube."],
+      alert: false
+    };
+  }
+  return needsPerson(
+    mutation.value.verdict === "lowered"
+      ? "Solo cambia tests y la mutación de lo que cubren baja: lo revisa una persona."
+      : "Solo cambia tests y la mutación no se pudo medir: lo revisa una persona."
+  );
+}
+
+function needsPerson(reason: string): NoneDecision {
+  return { reasons: [reason], waiting: [], notes: [], alert: false };
+}
+
+function missingArtifact(what: string, artifact: string): string {
+  return `No se pudo comparar ${what} (la verificación terminó sin el artefacto ${artifact}): lo revisa una persona.`;
 }
 
 /**
@@ -151,7 +268,10 @@ export function requireApproval(input: ApprovalInput, reason: string): PolicyRes
     needsHuman: true,
     approved,
     pass: approved,
-    reasons: approved ? [reason] : [reason, ...missingApprovalReasons(input)]
+    reasons: approved ? [reason] : [reason, ...missingApprovalReasons(input)],
+    waiting: [],
+    notes: [],
+    alert: false
   };
 }
 
