@@ -20,9 +20,11 @@ function readerFor(root: string): (file: string) => string | undefined {
   };
 }
 
+// Los mensajes van a stderr: en `targets`, stdout es solo la lista de archivos,
+// y el workflow la toma tal cual para pasársela a Stryker.
 function report(output: string, result: object, lines: string[]): void {
   writeFileSync(output, `${JSON.stringify(result, null, 2)}\n`);
-  console.log(lines.join("\n"));
+  console.error(lines.join("\n"));
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (summary) {
     appendFileSync(summary, ["## Comparar la mutación", ...lines, ""].join("\n"));
