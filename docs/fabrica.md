@@ -91,8 +91,9 @@ Un PR del bot pasa sin aprobación solo si se cumplen las tres condiciones:
 propia línea. Un PR del bot que debilita una prueba para ponerse en verde es
 `none`.
 
-Un PR con más de 30 commits no se evalúa: el check queda en rojo y ninguna
-aprobación lo pone en verde. Hay que partirlo o rehacerlo con menos commits.
+Un PR con más de 30 commits no se lee commit por commit: el check queda en rojo
+aunque sea `patch`, y lo pone en verde una aprobación válida, como a cualquier
+otro que la necesite.
 
 ### Cuándo espera a una persona
 
@@ -113,7 +114,9 @@ check que había fallado, y queda en verde sin que nadie lo relance a mano.
 El porqué de cada condición está en el [ADR 0039](adr/0039-politica-semver.md).
 
 Los PR de personas y de Dependabot pasan este check sin evaluarlo: para ellos
-rigen la revisión de siempre y `automerge.yml`.
+rigen la revisión de siempre y `automerge.yml`. La excepción es que falte la
+variable `CONTENT_BOT_LOGIN`: sin ella no se sabe qué PR es del bot, y todo PR
+espera a una persona.
 
 ### Quién aprieta el botón de fusionar
 
@@ -150,7 +153,7 @@ conviene revisar si algo se fusiona cuando no debía:
 
 | Pieza | Dónde | Para qué | Si falta |
 | --- | --- | --- | --- |
-| Variable `CONTENT_BOT_LOGIN` | Variables del repositorio | Enciende `politica-semver` y le dice quién es el bot | **En silencio**: el check pasa sin evaluar |
+| Variable `CONTENT_BOT_LOGIN` | Variables del repositorio | Le dice a `politica-semver` quién es el bot | El check queda en rojo en todo PR hasta que lo apruebe una persona |
 | `politica-semver` como check requerido | Ruleset de `main` | Que el auto-merge espere a la política | **En silencio**: el auto-merge fusiona sin esperarla |
 | Variable `CONTENT_BOT_CLIENT_ID` y secreto `CONTENT_BOT_PRIVATE_KEY` | Variables y secretos del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
 | Secreto `POLICY_APPROVERS` | Secretos del repositorio (también en mistorias-contenido) | Quiénes pueden aprobar | El check lo dice: "falta el secreto POLICY_APPROVERS" |
