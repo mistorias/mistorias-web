@@ -147,14 +147,16 @@ Con el check en verde, el PR todavía tiene que fusionarse:
 
 ## Lo que sostiene la fábrica fuera del código
 
-Estas piezas viven en la configuración de GitHub, no en el repositorio. Ojo:
-no todas avisan cuando faltan, y las que fallan en silencio son las que más
-conviene revisar si algo se fusiona cuando no debía:
+Estas piezas viven en la configuración de GitHub, no en el repositorio. La
+columna de la derecha dice qué pasa si una falta. El check requerido se
+verifica solo al activar el auto-merge: si alguien lo quita del ruleset con un
+PR de contenido ya en espera, ese PR puede fusionarse sin la política, y recién
+la corrida siguiente lo nota.
 
 | Pieza | Dónde | Para qué | Si falta |
 | --- | --- | --- | --- |
 | Variable `CONTENT_BOT_LOGIN` | Variables del repositorio | Le dice a `politica-semver` quién es el bot | El check queda en rojo en todo PR hasta que lo apruebe una persona |
-| `politica-semver` como check requerido | Ruleset de `main` | Que el auto-merge espere a la política | **En silencio**: el auto-merge fusiona sin esperarla |
+| `politica-semver` como check requerido | Ruleset de `main` | Que el auto-merge espere a la política | Falla la corrida de "Actualizar contenido" antes de activar el auto-merge, y el PR queda abierto sin él |
 | Variable `CONTENT_BOT_CLIENT_ID` y secreto `CONTENT_BOT_PRIVATE_KEY` | Variables y secretos del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
 | Secreto `POLICY_APPROVERS` | Secretos del repositorio (también en mistorias-contenido) | Quiénes pueden aprobar | El check lo dice: "falta el secreto POLICY_APPROVERS" |
 | *Allow auto-merge* | Settings → General | Que GitHub fusione cuando los checks pasan | Falla la corrida de "Actualizar contenido" y el PR queda abierto |
