@@ -275,3 +275,88 @@ jobs:
           name: dist-comparison
           path: dist-comparison.json
           if-no-files-found: error
+
+  # En un PR que solo cambia tests, compara el puntaje de mutación de los
+  # archivos de `src/` que esos tests alcanzan, en la base y en la cabeza. Un
+  # PR así no cambia lo publicado, pero puede debilitar la red que atrapa al
+  # siguiente cambio. No falla porque baje: deja el resultado como artefacto y
+  # decide `politica-semver` (ADR 0041). En cualquier otro PR deja escrito que
+  # no aplica y termina enseguida.
+  comparar-mutacion:
+    name: Comparar la mutación
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout de la cabeza del PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: cabeza
+          submodules: recursive
+          persist-credentials: false
+          # Historial completo: los archivos del PR salen del diff contra la base.
+          fetch-depth: 0
+
+      - name: Checkout de la base del PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: cabeza/.nvmrc
+
+      # El script sale de la base, así el PR no puede cambiar cómo se lo
+      # compara. Solo mientras la base todavía no lo tiene (el PR que lo
+      # introduce) se usa el de la cabeza.
+      - name: Elegir los archivos a mutar
+        id: objetivos
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          script=base/scripts/compare-mutation.ts
+          [ -f "$script" ] || script=cabeza/scripts/compare-mutation.ts
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          mapfile -t cambiados < <(git -C cabeza diff --name-only "${BASE_SHA}...HEAD")
+          archivos=$(node "$script" targets base cabeza mutation-comparison.json "${cambiados[@]}")
+          echo "archivos=$archivos" >> "$GITHUB_OUTPUT"
+
+      - name: Install pnpm
+        if: steps.objetivos.outputs.archivos != ''
+        run: corepack enable
+
+      # El umbral de `stryker.config.mjs` puede hacer fallar a Stryker en
+      # cualquiera de los dos lados; aquí no importa el umbral sino la
+      # comparación, así que solo se exige que haya reporte.
+      - name: Mutación en la base y en la cabeza
+        if: steps.objetivos.outputs.archivos != ''
+        env:
+          ARCHIVOS: ${{ steps.objetivos.outputs.archivos }}
+        run: |
+          for lado in base cabeza; do
+            (cd "$lado" && pnpm install --frozen-lockfile \
+              && { pnpm exec stryker run --mutate "$ARCHIVOS" --reporters json || true; })
+            test -f "$lado/reports/mutation/mutation.json"
+          done
+
+      - name: Comparar los dos puntajes
+        if: steps.objetivos.outputs.archivos != ''
+        env:
+          ARCHIVOS: ${{ steps.objetivos.outputs.archivos }}
+          SCRIPT: ${{ steps.objetivos.outputs.script }}
+        run: |
+          node "$SCRIPT" compare base/reports/mutation/mutation.json cabeza/reports/mutation/mutation.json \
+            mutation-comparison.json "$ARCHIVOS"
+
+      - name: Publicar la comparación
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-comparison
+          path: mutation-comparison.json
+          if-no-files-found: error
