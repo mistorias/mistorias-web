@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   type ApiReview,
   latestApprovals,
+  latestCiRun,
+  parseDistComparison,
   parseJsonList,
+  parseMutationComparison,
+  toComparison,
   toFileChange
 } from "../src/lib/release/pull-request-data";
 
@@ -74,5 +78,68 @@ describe("parseJsonList", () => {
   it("rechaza lo que no es un arreglo de textos", () => {
     expect(() => parseJsonList('{"a":1}')).toThrowError("Se esperaba un arreglo JSON de textos.");
     expect(() => parseJsonList("[1, 2]")).toThrowError("Se esperaba un arreglo JSON de textos.");
+  });
+});
+
+describe("latestCiRun", () => {
+  const run = (id: number, path: string, status = "completed") => ({ id, path, status });
+
+  it("elige la corrida más reciente del workflow de verificación", () => {
+    const runs = [run(3, ".github/workflows/ci.yml"), run(9, ".github/workflows/otro.yml"), run(7, ".github/workflows/ci.yml")];
+    expect(latestCiRun(runs, ".github/workflows/ci.yml")).toEqual(run(7, ".github/workflows/ci.yml"));
+    expect(latestCiRun([run(7, ".github/workflows/ci.yml"), run(3, ".github/workflows/ci.yml")], ".github/workflows/ci.yml")?.id).toBe(7);
+  });
+
+  it("sin corridas de ese workflow no hay ninguna", () => {
+    expect(latestCiRun([run(1, ".github/workflows/otro.yml")], ".github/workflows/ci.yml")).toBeUndefined();
+  });
+});
+
+describe("toComparison", () => {
+  const parse = (raw: unknown) => ({ seen: raw });
+
+  it("mientras la verificación no termina, la comparación está pendiente", () => {
+    expect(toComparison(false, undefined, parse)).toEqual({ state: "pending" });
+    expect(toComparison(false, { a: 1 }, parse)).toEqual({ state: "pending" });
+  });
+
+  it("terminada sin artefacto, falta", () => {
+    expect(toComparison(true, undefined, parse)).toEqual({ state: "missing" });
+  });
+
+  it("terminada con artefacto, trae lo que se leyó de él", () => {
+    expect(toComparison(true, { a: 1 }, parse)).toEqual({ state: "done", value: { seen: { a: 1 } } });
+  });
+});
+
+describe("parseDistComparison", () => {
+  it("lee si lo publicado difiere", () => {
+    expect(parseDistComparison({ differs: true, added: ["a.html"], removed: ["b.html", "c.html"], changed: ["d.html"] })).toEqual({
+      differs: true,
+      changedFiles: 4
+    });
+    expect(parseDistComparison({ differs: false, added: [], removed: [], changed: [] })).toEqual({ differs: false, changedFiles: 0 });
+  });
+
+  it("rechaza todo lo que no tenga exactamente esa forma: el artefacto lo produce código del PR", () => {
+    for (const raw of [null, "texto", {}, { differs: "no", added: [], removed: [], changed: [] }, { differs: false, added: [1], removed: [], changed: [] }, { differs: false, added: [], removed: [] }]) {
+      expect(() => parseDistComparison(raw)).toThrow("dist-comparison");
+    }
+  });
+});
+
+describe("parseMutationComparison", () => {
+  it("lee si aplica y el veredicto", () => {
+    expect(parseMutationComparison({ applies: true, files: ["src/a.ts"], base: 80, head: 90, verdict: "kept" })).toEqual({
+      applies: true,
+      verdict: "kept"
+    });
+    expect(parseMutationComparison({ applies: false, reason: "not-tests-only" })).toEqual({ applies: false });
+  });
+
+  it("rechaza un veredicto desconocido o una forma distinta", () => {
+    for (const raw of [null, {}, { applies: "sí" }, { applies: true, verdict: "mejor" }, { applies: true }, { applies: false }, { applies: true, reason: "x" }, { applies: false, verdict: "kept" }]) {
+      expect(() => parseMutationComparison(raw)).toThrow("mutation-comparison");
+    }
   });
 });
