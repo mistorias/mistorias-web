@@ -213,3 +213,65 @@ jobs:
       - name: La base del artefacto es la del destino
         if: matrix.target == 'netlify'
         run: scripts/check_build_base.sh dist
+
+  # Compila la base y la cabeza del PR para producción y compara los dos
+  # `dist/`. No falla por encontrar diferencias: deja el resultado como
+  # artefacto, y `politica-semver` lo lee cuando los commits dicen `none`. Si
+  # cambió lo publicado, el PR cuenta como `patch` (ADR 0041). Se usa el
+  # destino netlify porque es lo que se publica y porque su build es
+  # reproducible; el de development sortea la palabra del logotipo en cada
+  # build (issue #28) y siempre parecería distinto.
+  comparar-dist:
+    name: Comparar lo publicado
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout de la cabeza del PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: cabeza
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Checkout de la base del PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: cabeza/.nvmrc
+
+      - name: Install pnpm
+        run: corepack enable
+
+      - name: Build de la base y de la cabeza
+        env:
+          DEPLOY_TARGET: netlify
+        run: |
+          for lado in base cabeza; do
+            (cd "$lado" && pnpm install --frozen-lockfile && pnpm build)
+          done
+
+      # El comparador sale de la base, así el PR no puede cambiar cómo se lo
+      # compara. Solo mientras la base todavía no lo tiene (el PR que lo
+      # introduce) se usa el de la cabeza.
+      - name: Comparar los dos dist
+        run: |
+          comparador=base/scripts/compare-dist.ts
+          [ -f "$comparador" ] || comparador=cabeza/scripts/compare-dist.ts
+          node "$comparador" base/dist cabeza/dist dist-comparison.json
+
+      - name: Publicar la comparación
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-comparison
+          path: dist-comparison.json
+          if-no-files-found: error
