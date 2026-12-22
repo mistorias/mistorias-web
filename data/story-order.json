@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-11T22:34:11.335Z",
-  "hash": "f308ee4c825e6c70499878620bd7478af0853c749e9298eacbfd1112606d5a6a",
+  "generatedAt": "2026-12-18T18:09:59.846Z",
+  "hash": "d8a1fb86c688f94b05aa1684701be62622f6e05939807e09206f9602f867fe7c",
   "order": [
     "2026-07-24-el-aula-de-madera-donde-ximena-aprende",
     "2026-07-31-los-libros-tambien-llegan-a-cotahuasi",
@@ -23,9 +23,10 @@
     "2026-11-19-la-ultima-clase-de-matematica-de-ruth-fue-medir-el-techo-que-se-volo",
     "2026-11-26-en-el-salon-de-edith-son-once-y-diez-pueden-postular-al-coar",
     "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular",
-    "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela"
+    "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela",
+    "2026-12-17-ulises-se-para-once-veces-en-clases-y-en-marzo-eso-tendra-nota"
   ],
-  "latest": "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela",
+  "latest": "2026-12-17-ulises-se-para-once-veces-en-clases-y-en-marzo-eso-tendra-nota",
   "stories": {
     "2026-07-24-el-aula-de-madera-donde-ximena-aprende": {
       "previous": null,
@@ -113,6 +114,10 @@
     },
     "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela": {
       "previous": "2026-12-03-jhair-tiene-clases-virtuales-a-las-diez-de-la-noche-cuando-vuelve-el-celular",
+      "next": "2026-12-17-ulises-se-para-once-veces-en-clases-y-en-marzo-eso-tendra-nota"
+    },
+    "2026-12-17-ulises-se-para-once-veces-en-clases-y-en-marzo-eso-tendra-nota": {
+      "previous": "2026-12-10-a-delia-le-regalaron-un-llavero-vacio-y-luego-catorce-llaves-de-la-escuela",
       "next": null
     }
   }
