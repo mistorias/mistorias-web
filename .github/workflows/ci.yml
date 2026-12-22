@@ -260,14 +260,11 @@ jobs:
             (cd "$lado" && pnpm install --frozen-lockfile && pnpm build)
           done
 
-      # El comparador sale de la base, así el PR no puede cambiar cómo se lo
-      # compara. Solo mientras la base todavía no lo tiene (el PR que lo
-      # introduce) se usa el de la cabeza.
+      # El comparador sale siempre de la base, así el PR no puede cambiar cómo
+      # se lo compara. Si la base no lo tiene, el paso falla: nunca se usa el
+      # de la cabeza.
       - name: Comparar los dos dist
-        run: |
-          comparador=base/scripts/compare-dist.ts
-          [ -f "$comparador" ] || comparador=cabeza/scripts/compare-dist.ts
-          node "$comparador" base/dist cabeza/dist dist-comparison.json
+        run: node base/scripts/compare-dist.ts base/dist cabeza/dist dist-comparison.json
 
       - name: Publicar la comparación
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -312,16 +309,15 @@ jobs:
         with:
           node-version-file: cabeza/.nvmrc
 
-      # El script sale de la base, así el PR no puede cambiar cómo se lo
-      # compara. Solo mientras la base todavía no lo tiene (el PR que lo
-      # introduce) se usa el de la cabeza.
+      # El script sale siempre de la base, así el PR no puede cambiar cómo se
+      # lo compara. Si la base no lo tiene, el paso falla: nunca se usa el de
+      # la cabeza.
       - name: Elegir los archivos a mutar
         id: objetivos
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           script=base/scripts/compare-mutation.ts
-          [ -f "$script" ] || script=cabeza/scripts/compare-mutation.ts
           echo "script=$script" >> "$GITHUB_OUTPUT"
           mapfile -t cambiados < <(git -C cabeza diff --name-only "${BASE_SHA}...HEAD")
           archivos=$(node "$script" targets base cabeza mutation-comparison.json "${cambiados[@]}")
