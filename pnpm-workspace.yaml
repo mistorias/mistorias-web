@@ -24,6 +24,9 @@ overrides:
   fast-uri@<3.1.9: '>=3.1.9 <4'
   # Tres avisos moderados de css-what <8.1.0 (selectores muy anidados agotan la pila); llega por astro > svgo > css-select.
   css-what@<8.1.0: '>=8.1.0 <9'
+  # Cinco avisos de domutils <4.1.0 (documentos muy anidados agotan CPU o pila); llega por astro > svgo > css-select.
+  # Sube de mayor porque la línea 3.x no tiene parche. Retirar cuando svgo use css-select 7.
+  domutils@<4.1.0: '>=4.1.0 <5'
   http-cache-semantics@<4.3.0: '>=4.3.0 <5'
   source-map-js@<1.2.2: '>=1.2.2 <2'
   undici@>=8.0.0 <8.12.2: '>=8.12.2 <9'
