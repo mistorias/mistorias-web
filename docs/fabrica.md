@@ -53,6 +53,13 @@ Todo PR del bot lleva el check requerido `politica-semver`. El check no
 aprueba ni fusiona: lee qué tanto cambia el PR y dice si puede entrar a `main`
 solo o si necesita a una persona.
 
+Lo publica `evaluar-politica.yml`, que siempre corre el workflow y el script de
+`main`, nunca los del PR, y lo firma un GitHub App propio. El ruleset exige el
+check de ese App, así que un PR no puede fabricarlo con un job del mismo nombre
+([ADR 0042](adr/0042-el-check-de-la-politica-lo-firma-un-app-propio.md)). Se
+vuelve a evaluar al abrir o cambiar el PR, al terminar la CI y al llegar una
+reseña.
+
 ![Reglas de fusión de politica-semver](politica-semver.svg)
 
 ### Cuánto cambia un PR: la subida SemVer
@@ -77,7 +84,8 @@ un `major` cuenta como `major`, porque quita algo que ya estaba publicado.
 
 ### Cuándo pasa solo
 
-Un PR del bot pasa sin aprobación solo si se cumplen las tres condiciones:
+Un PR del bot pasa sin aprobación por uno de dos caminos. El primero, si se
+cumplen las tres condiciones:
 
 1. su subida es `patch`;
 2. no toca ninguna ruta protegida (workflows, `.claude/`, `CLAUDE.md`,
@@ -86,10 +94,24 @@ Un PR del bot pasa sin aprobación solo si se cumplen las tres condiciones:
 3. todos sus commits los escribió el bot. Un commit de una persona en la rama
    ya no es "el operario armando la pieza".
 
-`none` no pasa solo aunque parezca inofensivo: lo que no llega a la lectora
-(pruebas, documentos, configuración) es justo donde viven las barreras de la
-propia línea. Un PR del bot que debilita una prueba para ponerse en verde es
-`none`.
+El segundo, si es `none`, solo cambia archivos de `tests/`, lo publicado no
+cambia y la mutación de lo que esas pruebas cubren se mantiene o sube. Lo miden
+dos jobs de la CI, "Comparar lo publicado" y "Comparar la mutación", y el check
+espera a que terminen ([ADR 0041](adr/0041-lo-publicado-alerta-y-sube-la-version.md)).
+
+Cualquier otro `none` espera a una persona aunque parezca inofensivo: lo que no
+llega a la lectora (documentos, configuración, workflows) es justo donde viven
+las barreras de la propia línea. Por eso `docs/` y todo archivo `.md` son rutas
+protegidas.
+
+### Cuando un `none` cambia lo publicado: alerta
+
+Un PR cuyos commits dicen `none` pero cambia el sitio construido está mal
+rotulado. Puede ser un bot que se equivocó o alguien que intenta colar un
+cambio. El check queda en rojo con el título "Alerta: un none cambia lo
+publicado" y abre un issue con la etiqueta `alerta-seguridad`, una sola vez por
+PR. El issue no copia texto del PR. Lo que corresponde es revisar el bot antes
+de aprobar nada.
 
 Un PR con más de 30 commits no se lee commit por commit: el check queda en rojo
 aunque sea `patch`, y lo pone en verde una aprobación válida, como a cualquier
@@ -109,8 +131,9 @@ cumple todo esto:
 
 La lista va en un secreto y no en una variable porque los registros de Actions
 son públicos: en los registros los nombres salen enmascarados (`peterpan` se
-lee `pe***n`). Al llegar la aprobación, el job `reintentar` vuelve a correr el
-check que había fallado, y queda en verde sin que nadie lo relance a mano.
+lee `pe***n`). Al llegar la aprobación, el workflow "Reseña registrada" termina y
+eso vuelve a evaluar la política: el check queda en verde sin que nadie lo
+relance a mano.
 El porqué de cada condición está en el [ADR 0039](adr/0039-politica-semver.md).
 
 Los PR de personas y de Dependabot pasan este check sin evaluarlo: para ellos
@@ -160,4 +183,8 @@ la corrida siguiente lo nota.
 | Variable `CONTENT_BOT_CLIENT_ID` y secreto `CONTENT_BOT_PRIVATE_KEY` | Variables y secretos del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
 | Secreto `POLICY_APPROVERS` | Secretos del repositorio (también en mistorias-contenido) | Quiénes pueden aprobar | El check lo dice: "falta el secreto POLICY_APPROVERS" |
 | *Allow auto-merge* | Settings → General | Que GitHub fusione cuando los checks pasan | Falla la corrida de "Actualizar contenido" y el PR queda abierto |
+| GitHub App "política de Mistorias" | Settings → GitHub Apps, instalado solo en mistorias-web | Firma el check y abre los issues de alerta ([ADR 0042](adr/0042-el-check-de-la-politica-lo-firma-un-app-propio.md)) | Falla `evaluar-politica` al pedir el token, y el check queda sin publicar: los PR del bot no se fusionan |
+| Environment `politica`, con la variable `POLICY_APP_CLIENT_ID` y el secreto `POLICY_APP_PRIVATE_KEY` | Settings → Environments, restringido a `main` | La llave del App solo llega a corridas desde `main` | Igual que la fila anterior |
+| Fuente del check `politica-semver`: el App de la política | Ruleset de `main` | Que solo cuente el check que firma ese App | Si la fuente es GitHub Actions, ningún job publica ese check y todo PR queda bloqueado |
+| Etiqueta `alerta-seguridad` | Issues → Labels | Marca los issues de alerta, y con ella se evita repetir uno | Se crea antes de fusionar [#322](https://github.com/mistorias/mistorias-web/pull/322); sin ella, el caso no está probado |
 | Política de eventos de Actions que permita `pull_request_target` | Organización | Que `politica-semver` arranque en un repositorio público ([ADR 0039](adr/0039-politica-semver.md), §5) | El workflow no llega a arrancar |
