@@ -88,11 +88,15 @@ async function main(): Promise<void> {
   if (!number) {
     return console.log("La corrida no corresponde a un PR abierto: no hay nada que evaluar.");
   }
+  const pull = await api<Pull>(`/repos/${repository}/pulls/${number}`);
+  // Con el PR ya leído, un error va al commit que se evalúa; antes de eso, al del evento.
+  await evaluate(repository, number, pull).catch((error: unknown) => reportError(error, pull.head.sha));
+}
+
+async function evaluate(repository: string, number: string, pull: Pull): Promise<void> {
+  const headSha = pull.head.sha;
   const botLogins = splitLogins(process.env.BOT_LOGINS);
   const approvers = splitLogins(process.env.APPROVERS);
-  const pull = await api<Pull>(`/repos/${repository}/pulls/${number}`);
-  const headSha = pull.head.sha;
-  evaluatedHeadSha = headSha;
   const approvalsOf = async (): Promise<Approval[]> =>
     withPermissions(repository, latestApprovals(await paginate<ApiReview>(`/repos/${repository}/pulls/${number}/reviews`)), approvers);
   const reportWith = (result: PolicyResult, approvals: readonly Approval[], apiCommits: readonly ApiCommit[] = []): Promise<void> =>
@@ -394,10 +398,6 @@ function required(name: string): string {
 
 type Outcome = "pass" | "fail" | "waiting";
 
-// Copia del `headSha` de main() para el catch del final, que está fuera de main() y
-// publica ahí el check de error. Queda sin valor si el PR no llegó a leerse.
-let evaluatedHeadSha: string | undefined;
-
 function outcomeOf(result: PolicyResult): Outcome {
   if (result.pass) {
     return "pass";
@@ -462,15 +462,16 @@ async function write(path: string, body: object): Promise<void> {
   }
 }
 
-main().catch(async (error: unknown) => {
+async function reportError(error: unknown, headSha: string | undefined): Promise<void> {
   const approvers = splitLogins(process.env.APPROVERS);
   const message = maskApprovers(error instanceof Error ? error.message : String(error), approvers);
   console.error(message);
   process.exitCode = 1;
   // Si se publica el check, el error también va ahí: el PR no queda esperando un
   // check que nunca llega sin que nadie sepa por qué.
-  const headSha = evaluatedHeadSha ?? process.env.HEAD_SHA;
   if (process.env.CHECK_NAME && headSha) {
     await publishCheck(process.env.CHECK_NAME, headSha, "fail", "La política no pudo evaluar el PR", message).catch(() => undefined);
   }
-});
+}
+
+main().catch((error: unknown) => reportError(error, process.env.HEAD_SHA));
