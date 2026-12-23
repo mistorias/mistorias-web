@@ -91,21 +91,22 @@ async function main(): Promise<void> {
   const botLogins = splitLogins(process.env.BOT_LOGINS);
   const approvers = splitLogins(process.env.APPROVERS);
   const pull = await api<Pull>(`/repos/${repository}/pulls/${number}`);
-  evaluatedHeadSha = pull.head.sha;
+  const headSha = pull.head.sha;
+  evaluatedHeadSha = headSha;
   const approvalsOf = async (): Promise<Approval[]> =>
     withPermissions(repository, latestApprovals(await paginate<ApiReview>(`/repos/${repository}/pulls/${number}/reviews`)), approvers);
   const reportWith = (result: PolicyResult, approvals: readonly Approval[], apiCommits: readonly ApiCommit[] = []): Promise<void> =>
-    report(describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }), outcomeOf(result), pull.head.sha, titleOf(result));
+    report(describeResult({ result, pull, botLogins, approvers, approvals, apiCommits }), outcomeOf(result), headSha, titleOf(result));
 
   // Sin el login del bot no se sabe qué PR es suyo. Pasar sin evaluar dejaría que
   // una variable borrada apague la política en silencio: todo PR espera a una persona.
   if (botLogins.length === 0) {
     const approvals = await approvalsOf();
     const reason = "Falta la variable CONTENT_BOT_LOGIN: sin ella no se sabe qué PR es del bot, así que todo PR necesita la aprobación de una persona.";
-    return reportWith(requireApproval({ botLogins, approvers, headSha: pull.head.sha, approvals }, reason), approvals);
+    return reportWith(requireApproval({ botLogins, approvers, headSha, approvals }, reason), approvals);
   }
   if (!botLogins.includes(pull.user.login)) {
-    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, "pass", pull.head.sha);
+    return report(`El PR #${number} es de ${pull.user.login}, no del bot: la política no se aplica.`, "pass", headSha);
   }
   const config: PolicyConfig = {
     protectedPatterns: parseJsonList(process.env.POLICY_PROTECTED) ?? DEFAULT_CONFIG.protectedPatterns,
@@ -116,7 +117,7 @@ async function main(): Promise<void> {
   if (apiCommits.length > MAX_COMMITS) {
     const approvals = await approvalsOf();
     const reason = `El PR trae ${apiCommits.length} commits (más de ${MAX_COMMITS}): no se leen uno por uno, así que lo aprueba una persona.`;
-    return reportWith(requireApproval({ botLogins, approvers, headSha: pull.head.sha, approvals }, reason), approvals);
+    return reportWith(requireApproval({ botLogins, approvers, headSha, approvals }, reason), approvals);
   }
   const files = (await paginate<ApiFile>(`/repos/${repository}/pulls/${number}/files`)).map(toFileChange);
   const commits = await Promise.all(apiCommits.map((entry) => toCommit(repository, entry)));
@@ -133,10 +134,10 @@ async function main(): Promise<void> {
     linkedIssueTypes: await linkedIssueTypes(repository, Number(number)),
     approvals,
     approvers,
-    headSha: pull.head.sha,
+    headSha,
     config,
     lookup: (hash) => originals.find((commit) => commit.hash.startsWith(hash)),
-    comparisons: await comparisonsOf(repository, pull.head.sha)
+    comparisons: await comparisonsOf(repository, headSha)
   });
   if (result.alert) {
     await raiseAlert(repository, Number(number));
@@ -393,7 +394,8 @@ function required(name: string): string {
 
 type Outcome = "pass" | "fail" | "waiting";
 
-// El último commit del PR, en cuanto se conoce: ahí va también el check de error.
+// Copia del `headSha` de main() para el catch del final, que está fuera de main() y
+// publica ahí el check de error. Queda sin valor si el PR no llegó a leerse.
 let evaluatedHeadSha: string | undefined;
 
 function outcomeOf(result: PolicyResult): Outcome {
