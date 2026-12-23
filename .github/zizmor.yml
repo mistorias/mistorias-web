@@ -15,13 +15,16 @@ rules:
       # menciona a @claude, los permisos del job son de solo lectura y la acción
       # verifica que quien comenta tenga permiso de escritura en el repositorio.
       - claude.yml
-      # politica-semver.yml usa pull_request_target a propósito: es lo que hace que
-      # la regla se ejecute desde la rama base y un PR no pueda reescribirla. El
-      # job no baja ni ejecuta código del PR (solo lee datos por la API de GitHub),
-      # sus permisos son de solo lectura y su único secreto es la lista de aprobadores
-      # (no es una credencial: no da acceso a nada). La única excepción es
-      # `reintentar`: corre solo en `pull_request_review`, tiene `actions: write`
-      # para re-ejecutar la corrida fallida y tampoco toca código del PR. Como los repos son
-      # públicos, además exige una política de eventos de Actions que permita
-      # pull_request_target (ADR 0039, punto 5): sin ella el workflow no arranca.
-      - politica-semver.yml
+      # evaluar-politica.yml usa pull_request_target y workflow_run a propósito:
+      # con los dos, GitHub ejecuta el workflow y el script de la rama base, así
+      # que un PR no puede reescribir la regla con la que se lo juzga. El job no
+      # baja ni ejecuta código del PR. Lee por la API los datos del PR y los
+      # artefactos de la verificación, que trata como datos con forma fija (son
+      # JSON de pocas líneas, y de ellos solo toma un booleano, un número y un
+      # veredicto). El token de Actions solo lee; escribe con el token del App de
+      # la política (checks e issues), cuya llave vive en el environment
+      # `politica`, restringido a main (ADR 0042). Su otro secreto es la lista de
+      # aprobadores (no es una credencial). Como los repos son públicos, exige una
+      # política de eventos de Actions que permita pull_request_target (ADR 0039,
+      # punto 5).
+      - evaluar-politica.yml
