@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   bumpForCommits,
+  bumpWithPublishedSite,
   classifyCommit,
   compareVersions,
   type Commit,
   describeCountedCommits,
   highestBump,
   isReaderFacing,
+  needsSiteComparison,
   nextVersion,
   parseGitLog,
   replaceVersionLine,
@@ -375,5 +377,40 @@ describe("describeCountedCommits", () => {
       "- `aaaaaaa` feat: uno (minor)",
       "- `bbbbbbb` fix: tres (patch)"
     ]);
+  });
+});
+
+describe("bumpWithPublishedSite", () => {
+  it("sube patch si los commits dicen none y lo publicado cambia", () => {
+    expect(bumpWithPublishedSite("none", true)).toBe("patch");
+  });
+
+  it("no sube si los commits dicen none y lo publicado es igual", () => {
+    expect(bumpWithPublishedSite("none", false)).toBe("none");
+  });
+
+  it.each(["patch", "minor", "major"] as const)("mantiene %s, cambie o no lo publicado", (bump) => {
+    expect(bumpWithPublishedSite(bump, true)).toBe(bump);
+    expect(bumpWithPublishedSite(bump, false)).toBe(bump);
+  });
+});
+
+describe("needsSiteComparison", () => {
+  const pending = { bump: "none", commitCount: 2, releasedVersion: "1.4.0", currentVersion: "1.4.0" } as const;
+
+  it("pide comparar si hay commits y todos dicen none", () => {
+    expect(needsSiteComparison(pending)).toBe(true);
+  });
+
+  it.each(["patch", "minor", "major"] as const)("no compara si los commits ya piden %s", (bump) => {
+    expect(needsSiteComparison({ ...pending, bump })).toBe(false);
+  });
+
+  it("no compara si no hay commits desde el tag", () => {
+    expect(needsSiteComparison({ ...pending, commitCount: 0 })).toBe(false);
+  });
+
+  it.each(["1.4.1", "1.5.0"])("no compara si package.json ya está en %s, sin publicar", (currentVersion) => {
+    expect(needsSiteComparison({ ...pending, currentVersion })).toBe(false);
   });
 });

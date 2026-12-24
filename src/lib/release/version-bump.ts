@@ -131,6 +131,34 @@ export function bumpForCommits(allCommits: readonly Commit[], lookup?: CommitLoo
 }
 
 /**
+ * Corrige el `none` de los commits con lo que de verdad cambió en `dist/` desde
+ * el último release: si el sitio es otro, es una versión nueva aunque ningún
+ * commit lo diga, y sube `patch` (ADR 0041). Una subida mayor la deciden solo
+ * los commits.
+ */
+export function bumpWithPublishedSite(bump: Bump, siteDiffers: boolean): Bump {
+  return bump === "none" && siteDiffers ? "patch" : bump;
+}
+
+export type ReleaseState = {
+  bump: Bump;
+  commitCount: number;
+  releasedVersion: string;
+  currentVersion: string;
+};
+
+/**
+ * Comparar el sitio cuesta dos builds, así que solo vale la pena si los commits
+ * dicen `none`, hay alguno y un `patch` cambiaría la versión: `package.json`
+ * puede tener ya una subida que todavía no se publicó.
+ */
+export function needsSiteComparison({ bump, commitCount, releasedVersion, currentVersion }: ReleaseState): boolean {
+  return (
+    bump === "none" && commitCount > 0 && compareVersions(nextVersion(releasedVersion, "patch"), currentVersion) > 0
+  );
+}
+
+/**
  * Un commit y el revert que lo deshace dentro del mismo rango no cambian nada
  * para quien lee el sitio: ninguno de los dos subió ni baja la versión.
  */
