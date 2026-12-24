@@ -236,7 +236,8 @@ signifiquen lo mismo, el orden es:
    calcula la versión según los commits desde el último tag (ver
    [ADR 0027](docs/adr/0027-subida-automatica-de-version.md)). Para ver qué
    versión propondría, corre `pnpm next-version` en local y luego descarta el
-   cambio en `package.json`.
+   cambio en `package.json`. Si dice que falta comparar lo publicado, el
+   workflow compila y compara los dos sitios por ti.
 2. Etiqueta ese commit con `v` + esa misma versión: `git tag v0.2.0`.
 3. Empuja el tag. El workflow de Netlify corre
    `scripts/check_release_version.sh` y **detiene el despliegue** si el tag y

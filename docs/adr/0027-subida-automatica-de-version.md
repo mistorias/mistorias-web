@@ -46,6 +46,10 @@ en un PR que nunca se fusiona solo.**
    Abre o actualiza un único PR desde la rama `version/subir`, con el mismo App y
    el mismo patrón que `actualizar-contenido.yml`. Nunca fusiona ni etiqueta.
 
+El [ADR 0041](0041-lo-publicado-alerta-y-sube-la-version.md) agrega un caso: si
+todos los commits dicen `none` pero el sitio construido cambió desde el tag, la
+versión sube patch.
+
 Como el tipo del commit decide la subida, los commits que solo cambian la
 automatización de GitHub usan `ci` aunque traigan JS/TS
 ([docs/STANDARDS.md](../STANDARDS.md#conventional-commits)). Los commits de este

@@ -164,9 +164,19 @@ Con el check en verde, el PR todavía tiene que fusionarse:
 4. El commit en `main` despliega GitHub Pages: la historia ya está en
    desarrollo, sin clics.
 5. Cada noche, `subir-version.yml` propone la versión siguiente en
-   `version/subir`. Una persona lo aprueba y lo fusiona.
+   `version/subir` ([cómo la decide](#cómo-se-decide-la-versión-siguiente)). Una
+   persona lo aprueba y lo fusiona.
 6. Una persona pone el tag `v<versión>` y Netlify publica en producción. Los
    pasos están en [CONTRIBUTING.md](../CONTRIBUTING.md#cortar-un-release).
+
+### Cómo se decide la versión siguiente
+
+Mandan los commits. Solo si todos dicen `none` se compara el sitio del último
+tag con el de `main`: si difieren, algo llegó a la lectora sin que ningún commit
+lo dijera, y la versión sube `patch`
+([ADR 0041](adr/0041-lo-publicado-alerta-y-sube-la-version.md)).
+
+![Cómo se decide la versión siguiente](subir-version.svg)
 
 ## Lo que sostiene la fábrica fuera del código
 
