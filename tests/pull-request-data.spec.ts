@@ -7,7 +7,8 @@ import {
   parseJsonList,
   parseMutationComparison,
   toComparison,
-  toFileChange
+  toFileChange,
+  touchedPaths
 } from "../src/lib/release/pull-request-data";
 
 const review = (login: string | null, state: string, commitId = "c1", association = "OWNER", type = "User"): ApiReview => ({
@@ -24,9 +25,28 @@ describe("toFileChange", () => {
     ["renamed", "renamed"],
     ["modified", "modified"],
     ["changed", "modified"],
-    ["copied", "modified"]
+    ["copied", "added"]
   ])("el estado %s de GitHub es %s", (status, expected) => {
     expect(toFileChange({ filename: "src/a.ts", status })).toEqual({ path: "src/a.ts", status: expected });
+  });
+
+  it("un archivo renombrado conserva la ruta que tenía", () => {
+    expect(toFileChange({ filename: "src/b.ts", status: "renamed", previous_filename: "src/a.ts" })).toEqual({
+      path: "src/b.ts",
+      status: "renamed",
+      previousPath: "src/a.ts"
+    });
+  });
+});
+
+describe("touchedPaths", () => {
+  it("un renombrado toca dos rutas: la que deja y la que estrena", () => {
+    expect(
+      touchedPaths([
+        { filename: "src/b.ts", status: "renamed", previous_filename: "src/a.ts" },
+        { filename: "src/c.ts", status: "modified" }
+      ])
+    ).toEqual(["src/b.ts", "src/a.ts", "src/c.ts"]);
   });
 });
 

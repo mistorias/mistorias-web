@@ -16,7 +16,8 @@ import {
   parseJsonList,
   parseMutationComparison,
   toComparison,
-  toFileChange
+  toFileChange,
+  touchedPaths
 } from "../src/lib/release/pull-request-data.ts";
 import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts";
 
@@ -28,9 +29,9 @@ import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts"
  *
  * Entorno: GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER (o HEAD_OWNER y HEAD_BRANCH,
  * para buscar el PR abierto de esa rama), BOT_LOGINS (coma; sin él todo
- * PR necesita una aprobación), APPROVERS (coma; quiénes pueden aprobar), POLICY_PROTECTED
- * y POLICY_MINOR_WHEN_ADDED (arreglos JSON; opcionales: sin ellos rigen los de este
- * repositorio).
+ * PR necesita una aprobación), APPROVERS (coma; quiénes pueden aprobar), POLICY_PROTECTED,
+ * POLICY_MINOR_WHEN_ADDED, POLICY_MAJOR_WHEN_REMOVED y POLICY_READER_FACING (arreglos
+ * JSON; opcionales: sin ellos rigen los de este repositorio).
  *
  * Opcionales: COMPARE_WORKFLOW, la ruta del workflow de verificación cuyos
  * artefactos `dist-comparison` y `mutation-comparison` deciden un `none` (ADR
@@ -114,7 +115,9 @@ async function evaluate(repository: string, number: string, pull: Pull): Promise
   }
   const config: PolicyConfig = {
     protectedPatterns: parseJsonList(process.env.POLICY_PROTECTED) ?? DEFAULT_CONFIG.protectedPatterns,
-    minorWhenAddedPatterns: parseJsonList(process.env.POLICY_MINOR_WHEN_ADDED) ?? DEFAULT_CONFIG.minorWhenAddedPatterns
+    minorWhenAddedPatterns: parseJsonList(process.env.POLICY_MINOR_WHEN_ADDED) ?? DEFAULT_CONFIG.minorWhenAddedPatterns,
+    majorWhenRemovedPatterns: parseJsonList(process.env.POLICY_MAJOR_WHEN_REMOVED),
+    readerFacingPatterns: parseJsonList(process.env.POLICY_READER_FACING)
   };
 
   const apiCommits = await paginate<ApiCommit>(`/repos/${repository}/pulls/${number}/commits`);
@@ -313,9 +316,9 @@ async function withPermissions(
 }
 
 async function toCommit(repository: string, entry: ApiCommit): Promise<Commit> {
-  const detail = await api<{ files?: { filename: string }[] }>(`/repos/${repository}/commits/${entry.sha}`);
+  const detail = await api<{ files?: ApiFile[] }>(`/repos/${repository}/commits/${entry.sha}`);
   const [subject, ...rest] = entry.commit.message.split("\n");
-  return { hash: entry.sha, subject, body: rest.join("\n").trim(), paths: (detail.files ?? []).map((file) => file.filename) };
+  return { hash: entry.sha, subject, body: rest.join("\n").trim(), paths: touchedPaths(detail.files ?? []) };
 }
 
 // Un revert de algo que ya está en la base: su subida es la del original, que

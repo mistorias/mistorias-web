@@ -7,7 +7,12 @@ import type { MutationVerdict } from "./mutation-comparison.ts";
 /** La aprobación tal como la cuenta la reseña; el permiso de la persona se pregunta aparte. */
 export type ReviewApproval = Omit<Approval, "permission">;
 
-export type ApiFile = { readonly filename: string; readonly status: string };
+export type ApiFile = {
+  readonly filename: string;
+  readonly status: string;
+  /** Solo en un archivo renombrado: la ruta que tenía. */
+  readonly previous_filename?: string;
+};
 
 export type ApiReview = {
   readonly user: { readonly login: string; readonly type: string } | null;
@@ -18,11 +23,23 @@ export type ApiReview = {
 
 /** GitHub distingue más estados (`copied`, `changed`…); a la política le basta con cuatro. */
 export function toFileChange(file: ApiFile): FileChange {
-  const status =
-    file.status === "added" || file.status === "removed" || file.status === "renamed"
-      ? file.status
-      : "modified";
-  return { path: file.filename, status };
+  const change: FileChange = { path: file.filename, status: statusOf(file) };
+  return file.previous_filename === undefined ? change : { ...change, previousPath: file.previous_filename };
+}
+
+function statusOf({ status }: ApiFile): FileChange["status"] {
+  if (status === "removed" || status === "renamed") {
+    return status;
+  }
+  // Una copia es un archivo que antes no estaba.
+  return status === "added" || status === "copied" ? "added" : "modified";
+}
+
+/** Las rutas que toca un commit: de un archivo renombrado, la nueva y la que deja. */
+export function touchedPaths(files: readonly ApiFile[]): string[] {
+  return files.flatMap((file) =>
+    file.previous_filename === undefined ? [file.filename] : [file.filename, file.previous_filename]
+  );
 }
 
 /**
