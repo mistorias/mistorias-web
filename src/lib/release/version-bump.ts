@@ -50,17 +50,23 @@ export function revertedHashes(body: string): string[] {
   return [...body.matchAll(REVERTS_COMMIT)].map((match) => match[1].toLowerCase());
 }
 
-export function isReaderFacing(paths: readonly string[]): boolean {
-  return paths.some((filePath) => !IGNORED_PATHS.some((pattern) => pattern.test(filePath)));
+/** ¿Esta ruta llega a quien lee? Cada repositorio publica cosas distintas. */
+export type ReaderFacingTest = (filePath: string) => boolean;
+
+const isReaderFacingHere: ReaderFacingTest = (filePath) => !IGNORED_PATHS.some((pattern) => pattern.test(filePath));
+
+export function isReaderFacing(paths: readonly string[], reachesReaders: ReaderFacingTest = isReaderFacingHere): boolean {
+  return paths.some(reachesReaders);
 }
 
 /**
  * Devuelve la subida que pide un commit, o `null` cuando el commit llega a los
  * lectores pero no sigue Conventional Commits: ahí no hay cómo decidir sin
- * adivinar, así que quien llama debe detenerse.
+ * adivinar, así que quien llama debe detenerse. `reachesReaders` es para juzgar
+ * los commits de otro repositorio; sin él rigen las rutas de este.
  */
-export function classifyCommit(commit: Commit, lookup?: CommitLookup): Bump | null {
-  if (!isReaderFacing(commit.paths)) {
+export function classifyCommit(commit: Commit, lookup?: CommitLookup, reachesReaders?: ReaderFacingTest): Bump | null {
+  if (!isReaderFacing(commit.paths, reachesReaders)) {
     return "none";
   }
 
@@ -76,7 +82,7 @@ export function classifyCommit(commit: Commit, lookup?: CommitLookup): Bump | nu
     return "minor";
   }
   if (match.groups.type === "revert") {
-    return bumpOfRevertedCommits(commit, lookup) ?? "patch";
+    return bumpOfRevertedCommits(commit, lookup, reachesReaders) ?? "patch";
   }
   return TYPES_WITHOUT_BUMP.has(match.groups.type) ? "none" : "patch";
 }
@@ -89,14 +95,18 @@ export function classifyCommit(commit: Commit, lookup?: CommitLookup): Bump | nu
  * conserva su funcionalidad. Devuelve `undefined` si no declara qué revierte o
  * si no se encuentra ninguno.
  */
-function bumpOfRevertedCommits(commit: Commit, lookup?: CommitLookup): Bump | undefined {
+function bumpOfRevertedCommits(
+  commit: Commit,
+  lookup?: CommitLookup,
+  reachesReaders?: ReaderFacingTest
+): Bump | undefined {
   const originals = revertedHashes(commit.body)
     .map((hash) => lookup?.(hash))
     .filter((original): original is Commit => original !== undefined);
   if (originals.length === 0) {
     return undefined;
   }
-  const inherited = highestBump(originals.map((original) => classifyCommit(original, lookup) ?? "patch"));
+  const inherited = highestBump(originals.map((original) => classifyCommit(original, lookup, reachesReaders) ?? "patch"));
   return inherited === "minor" || inherited === "major" ? "major" : inherited;
 }
 

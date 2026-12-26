@@ -30,9 +30,11 @@ Un PR del bot **espera a una persona** si:
 - la subida es **minor o major**: la mayor entre el título del PR (que con squash
   es el commit que queda), cada commit, el tipo del issue que cierra (un
   *Feature* es al menos minor, y el bot no elige ese dato) y los archivos nuevos
-  en `src/pages/`, `src/components/` o `src/layouts/`;
+  en `src/pages/`, `src/components/` o `src/layouts/` (también el que llega
+  renombrado desde otra carpeta);
 - toca **rutas protegidas**: workflows, `.claude/`, scripts, configuración de
-  build y de pruebas, CSP, gates y el propio clasificador;
+  build y de pruebas, CSP, gates y el propio clasificador. De un archivo
+  renombrado cuentan las dos rutas, la que deja y la que estrena;
 - trae commits que no son del bot, o no se puede clasificar (ante la duda,
   decide una persona).
 
@@ -57,6 +59,18 @@ el PR hasta que el check pase, así que la aprobación hace de clic.
 
 Usa el mismo clasificador que decide la versión (`classifyCommit`), así que la
 regla del merge y la del release no pueden divergir.
+
+**Cada repositorio dice qué llega a quien lee.** Aquí un `.md` es documentación y
+no sube la versión; en mistorias-contenido un `.md` de `stories/` es lo que se
+publica. Quien usa la política desde otro repositorio le pasa sus rutas en variables
+de entorno del script, todas como arreglos JSON de globs:
+
+| Variable | Qué dice | En mistorias-contenido |
+| --- | --- | --- |
+| `POLICY_READER_FACING` | Las únicas rutas que llegan a quien lee; un PR que solo toca otras es `none` | Historias y sus imágenes: corregir una historia es `patch` |
+| `POLICY_MINOR_WHEN_ADDED` | Un archivo nuevo aquí es al menos `minor` | Una historia nueva |
+| `POLICY_MAJOR_WHEN_REMOVED` | Quitar o renombrar un archivo de aquí es `major`, porque su dirección pública deja de existir | Una historia que se quita o cambia de nombre |
+| `POLICY_PROTECTED` | Siempre piden aprobación | Lo que no es una historia |
 
 ### 2. Un revert hereda la subida de lo que revierte, y revertir una funcionalidad es major
 

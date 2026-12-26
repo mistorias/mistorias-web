@@ -8,6 +8,7 @@ import {
   type Bump,
   type Commit,
   type CommitLookup,
+  type ReaderFacingTest,
   classifyCommit,
   highestBump,
   revertedHashes
@@ -16,6 +17,8 @@ import {
 export type FileChange = {
   readonly path: string;
   readonly status: "added" | "modified" | "removed" | "renamed";
+  /** La ruta que tenía un archivo renombrado: salir de una ruta también es tocarla. */
+  readonly previousPath?: string;
 };
 
 export type Approval = {
@@ -35,6 +38,10 @@ export type PolicyConfig = {
   readonly protectedPatterns: readonly string[];
   /** Un archivo nuevo en estas rutas (glob) cuenta como una funcionalidad: al menos minor. */
   readonly minorWhenAddedPatterns: readonly string[];
+  /** Quitar o renombrar un archivo de estas rutas (glob) es major: su dirección pública deja de existir. */
+  readonly majorWhenRemovedPatterns?: readonly string[];
+  /** Las únicas rutas (glob) que llegan a quien lee. Sin ellas rigen las de este repositorio, donde un `.md` es documentación. */
+  readonly readerFacingPatterns?: readonly string[];
 };
 
 /** El resultado de una comparación que produce la verificación (ADR 0041). */
@@ -161,7 +168,7 @@ export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
   const protectedPaths = protectedPathsOf(input);
   const decided =
     committedBump === "none" && input.comparisons
-      ? decideNone(input.comparisons, input.files.map((file) => file.path))
+      ? decideNone(input.comparisons, changedPaths(input.files))
       : { reasons: bumpReasons(committedBump), waiting: [], notes: [], alert: false };
   reasons.push(...decided.reasons, ...protectedPathReasons(protectedPaths), ...commitAuthorReasons(input));
 
@@ -276,7 +283,24 @@ export function requireApproval(input: ApprovalInput, reason: string): PolicyRes
 }
 
 function protectedPathsOf(input: PolicyInput): string[] {
-  return input.files.map((file) => file.path).filter((filePath) => matchesAny(filePath, input.config.protectedPatterns));
+  return changedPaths(input.files).filter((filePath) => matchesAny(filePath, input.config.protectedPatterns));
+}
+
+function changedPaths(files: readonly FileChange[]): string[] {
+  return files.flatMap((file) => (file.previousPath === undefined ? [file.path] : [file.path, file.previousPath]));
+}
+
+/** ¿El archivo es nuevo en estas rutas? También lo es el que llega renombrado desde fuera de ellas. */
+function appearsIn(file: FileChange, globs: readonly string[]): boolean {
+  const isNewHere =
+    file.status === "added" || (file.previousPath !== undefined && !matchesAny(file.previousPath, globs));
+  return isNewHere && matchesAny(file.path, globs);
+}
+
+/** ¿Una de estas rutas deja de existir? Pasa al quitar el archivo y también al renombrarlo. */
+function disappearsFrom(file: FileChange, globs: readonly string[]): boolean {
+  const lostPath = file.status === "removed" ? file.path : file.previousPath;
+  return lostPath !== undefined && matchesAny(lostPath, globs);
 }
 
 function bumpReasons(bump: Bump): string[] {
@@ -324,7 +348,7 @@ function missingApprovalReasons(input: ApprovalInput): string[] {
  * puede clasificar sube a major: ante la duda decide una persona.
  */
 function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
-  const allPaths = input.files.map((file) => file.path);
+  const allPaths = changedPaths(input.files);
   // El título no trae el pie de `git revert`: lo heredan los commits.
   const titleCommit: Commit = {
     hash: "titulo",
@@ -335,9 +359,13 @@ function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
   const find: CommitLookup = (hash) =>
     input.commits.find((commit) => commit.hash.startsWith(hash)) ?? input.lookup?.(hash);
 
+  const { readerFacingPatterns } = input.config;
+  const reachesReaders: ReaderFacingTest | undefined =
+    readerFacingPatterns && ((filePath) => matchesAny(filePath, readerFacingPatterns));
+
   const bumps: Bump[] = [];
   for (const commit of [titleCommit, ...input.commits]) {
-    const bump = classifyCommit(commit, find);
+    const bump = classifyCommit(commit, find, reachesReaders);
     if (bump === null) {
       reasons.push(`"${commit.subject}" no sigue Conventional Commits: no se puede decidir la subida.`);
       bumps.push("major");
@@ -354,9 +382,11 @@ function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
   if (input.linkedIssueTypes.includes("Feature")) {
     bumps.push("minor");
   }
-  const added = input.files.filter((file) => file.status === "added").map((file) => file.path);
-  if (added.some((filePath) => matchesAny(filePath, input.config.minorWhenAddedPatterns))) {
+  if (input.files.some((file) => appearsIn(file, input.config.minorWhenAddedPatterns))) {
     bumps.push("minor");
+  }
+  if (input.files.some((file) => disappearsFrom(file, input.config.majorWhenRemovedPatterns ?? []))) {
+    bumps.push("major");
   }
   return highestBump(bumps);
 }
