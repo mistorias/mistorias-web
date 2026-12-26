@@ -577,3 +577,22 @@ describe("evaluateMergePolicy y requireApproval: sin comparaciones no esperan ni
     expect([human.alert, unreadable.alert]).toEqual([false, false]);
   });
 });
+
+describe("evaluateMergePolicy: archivos renombrados", () => {
+  const renamed = (previousPath: string, path: string) =>
+    evaluateMergePolicy(input({ files: [{ path, previousPath, status: "renamed" }] }));
+
+  it("sacar un archivo de una ruta protegida la toca, aunque la ruta nueva no lo sea", () => {
+    const result = renamed("public/_headers", "public/viejo.txt");
+
+    expect(result).toMatchObject({ bump: "patch", protectedPaths: ["public/_headers"], needsHuman: true, pass: false });
+  });
+
+  it("traer un archivo a una ruta donde lo nuevo es minor cuenta como nuevo", () => {
+    expect(renamed("src/lib/dialogo.astro", "src/components/Dialogo.astro")).toMatchObject({ bump: "minor", pass: false });
+  });
+
+  it("renombrar dentro de esa misma ruta no agrega nada", () => {
+    expect(renamed("src/components/Aviso.astro", "src/components/Dialogo.astro")).toMatchObject({ bump: "patch", pass: true });
+  });
+});

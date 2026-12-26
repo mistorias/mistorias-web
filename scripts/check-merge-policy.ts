@@ -16,7 +16,8 @@ import {
   parseJsonList,
   parseMutationComparison,
   toComparison,
-  toFileChange
+  toFileChange,
+  touchedPaths
 } from "../src/lib/release/pull-request-data.ts";
 import { type Commit, revertedHashes } from "../src/lib/release/version-bump.ts";
 
@@ -313,9 +314,9 @@ async function withPermissions(
 }
 
 async function toCommit(repository: string, entry: ApiCommit): Promise<Commit> {
-  const detail = await api<{ files?: { filename: string }[] }>(`/repos/${repository}/commits/${entry.sha}`);
+  const detail = await api<{ files?: ApiFile[] }>(`/repos/${repository}/commits/${entry.sha}`);
   const [subject, ...rest] = entry.commit.message.split("\n");
-  return { hash: entry.sha, subject, body: rest.join("\n").trim(), paths: (detail.files ?? []).map((file) => file.filename) };
+  return { hash: entry.sha, subject, body: rest.join("\n").trim(), paths: touchedPaths(detail.files ?? []) };
 }
 
 // Un revert de algo que ya está en la base: su subida es la del original, que

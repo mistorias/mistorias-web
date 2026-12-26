@@ -16,6 +16,8 @@ import {
 export type FileChange = {
   readonly path: string;
   readonly status: "added" | "modified" | "removed" | "renamed";
+  /** La ruta que tenía un archivo renombrado: salir de una ruta también es tocarla. */
+  readonly previousPath?: string;
 };
 
 export type Approval = {
@@ -161,7 +163,7 @@ export function evaluateMergePolicy(input: PolicyInput): PolicyResult {
   const protectedPaths = protectedPathsOf(input);
   const decided =
     committedBump === "none" && input.comparisons
-      ? decideNone(input.comparisons, input.files.map((file) => file.path))
+      ? decideNone(input.comparisons, changedPaths(input.files))
       : { reasons: bumpReasons(committedBump), waiting: [], notes: [], alert: false };
   reasons.push(...decided.reasons, ...protectedPathReasons(protectedPaths), ...commitAuthorReasons(input));
 
@@ -276,7 +278,18 @@ export function requireApproval(input: ApprovalInput, reason: string): PolicyRes
 }
 
 function protectedPathsOf(input: PolicyInput): string[] {
-  return input.files.map((file) => file.path).filter((filePath) => matchesAny(filePath, input.config.protectedPatterns));
+  return changedPaths(input.files).filter((filePath) => matchesAny(filePath, input.config.protectedPatterns));
+}
+
+function changedPaths(files: readonly FileChange[]): string[] {
+  return files.flatMap((file) => (file.previousPath === undefined ? [file.path] : [file.path, file.previousPath]));
+}
+
+/** ¿El archivo es nuevo en estas rutas? También lo es el que llega renombrado desde fuera de ellas. */
+function appearsIn(file: FileChange, globs: readonly string[]): boolean {
+  const isNewHere =
+    file.status === "added" || (file.previousPath !== undefined && !matchesAny(file.previousPath, globs));
+  return isNewHere && matchesAny(file.path, globs);
 }
 
 function bumpReasons(bump: Bump): string[] {
@@ -324,7 +337,7 @@ function missingApprovalReasons(input: ApprovalInput): string[] {
  * puede clasificar sube a major: ante la duda decide una persona.
  */
 function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
-  const allPaths = input.files.map((file) => file.path);
+  const allPaths = changedPaths(input.files);
   // El título no trae el pie de `git revert`: lo heredan los commits.
   const titleCommit: Commit = {
     hash: "titulo",
@@ -354,8 +367,7 @@ function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
   if (input.linkedIssueTypes.includes("Feature")) {
     bumps.push("minor");
   }
-  const added = input.files.filter((file) => file.status === "added").map((file) => file.path);
-  if (added.some((filePath) => matchesAny(filePath, input.config.minorWhenAddedPatterns))) {
+  if (input.files.some((file) => appearsIn(file, input.config.minorWhenAddedPatterns))) {
     bumps.push("minor");
   }
   return highestBump(bumps);

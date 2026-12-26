@@ -30,9 +30,11 @@ Un PR del bot **espera a una persona** si:
 - la subida es **minor o major**: la mayor entre el título del PR (que con squash
   es el commit que queda), cada commit, el tipo del issue que cierra (un
   *Feature* es al menos minor, y el bot no elige ese dato) y los archivos nuevos
-  en `src/pages/`, `src/components/` o `src/layouts/`;
+  en `src/pages/`, `src/components/` o `src/layouts/` (también el que llega
+  renombrado desde otra carpeta);
 - toca **rutas protegidas**: workflows, `.claude/`, scripts, configuración de
-  build y de pruebas, CSP, gates y el propio clasificador;
+  build y de pruebas, CSP, gates y el propio clasificador. De un archivo
+  renombrado cuentan las dos rutas, la que deja y la que estrena;
 - trae commits que no son del bot, o no se puede clasificar (ante la duda,
   decide una persona).
 
