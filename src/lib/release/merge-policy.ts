@@ -8,6 +8,7 @@ import {
   type Bump,
   type Commit,
   type CommitLookup,
+  type ReaderFacingTest,
   classifyCommit,
   highestBump,
   revertedHashes
@@ -37,6 +38,10 @@ export type PolicyConfig = {
   readonly protectedPatterns: readonly string[];
   /** Un archivo nuevo en estas rutas (glob) cuenta como una funcionalidad: al menos minor. */
   readonly minorWhenAddedPatterns: readonly string[];
+  /** Quitar o renombrar un archivo de estas rutas (glob) es major: su dirección pública deja de existir. */
+  readonly majorWhenRemovedPatterns?: readonly string[];
+  /** Las únicas rutas (glob) que llegan a quien lee. Sin ellas rigen las de este repositorio, donde un `.md` es documentación. */
+  readonly readerFacingPatterns?: readonly string[];
 };
 
 /** El resultado de una comparación que produce la verificación (ADR 0041). */
@@ -292,6 +297,12 @@ function appearsIn(file: FileChange, globs: readonly string[]): boolean {
   return isNewHere && matchesAny(file.path, globs);
 }
 
+/** ¿Una de estas rutas deja de existir? Pasa al quitar el archivo y también al renombrarlo. */
+function disappearsFrom(file: FileChange, globs: readonly string[]): boolean {
+  const lostPath = file.status === "removed" ? file.path : file.previousPath;
+  return lostPath !== undefined && matchesAny(lostPath, globs);
+}
+
 function bumpReasons(bump: Bump): string[] {
   if (bump === "minor" || bump === "major") {
     return [`La subida es ${bump}: una funcionalidad o un cambio mayor lo aprueba una persona.`];
@@ -348,9 +359,13 @@ function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
   const find: CommitLookup = (hash) =>
     input.commits.find((commit) => commit.hash.startsWith(hash)) ?? input.lookup?.(hash);
 
+  const { readerFacingPatterns } = input.config;
+  const reachesReaders: ReaderFacingTest | undefined =
+    readerFacingPatterns && ((filePath) => matchesAny(filePath, readerFacingPatterns));
+
   const bumps: Bump[] = [];
   for (const commit of [titleCommit, ...input.commits]) {
-    const bump = classifyCommit(commit, find);
+    const bump = classifyCommit(commit, find, reachesReaders);
     if (bump === null) {
       reasons.push(`"${commit.subject}" no sigue Conventional Commits: no se puede decidir la subida.`);
       bumps.push("major");
@@ -369,6 +384,9 @@ function bumpOfPullRequest(input: PolicyInput, reasons: string[]): Bump {
   }
   if (input.files.some((file) => appearsIn(file, input.config.minorWhenAddedPatterns))) {
     bumps.push("minor");
+  }
+  if (input.files.some((file) => disappearsFrom(file, input.config.majorWhenRemovedPatterns ?? []))) {
+    bumps.push("major");
   }
   return highestBump(bumps);
 }

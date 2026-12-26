@@ -596,3 +596,60 @@ describe("evaluateMergePolicy: archivos renombrados", () => {
     expect(renamed("src/components/Aviso.astro", "src/components/Dialogo.astro")).toMatchObject({ bump: "patch", pass: true });
   });
 });
+
+describe("evaluateMergePolicy: un repositorio que publica Markdown", () => {
+  const story = "stories/2026-01-02-una-historia.md";
+  const run = (overrides: Partial<PolicyInput>) =>
+    evaluateMergePolicy(
+      input({
+        title: "fix(historias): se corrige una fecha",
+        commits: [commit("fix(historias): se corrige una fecha", [story])],
+        files: [{ path: story, status: "modified" }],
+        config: {
+          protectedPatterns: ["*"],
+          minorWhenAddedPatterns: ["stories/*.md"],
+          majorWhenRemovedPatterns: ["stories/*.md"],
+          readerFacingPatterns: ["stories/*.md", "stories/*/principal.jpg"]
+        },
+        ...overrides
+      })
+    );
+
+  it("corregir una historia es patch y se fusiona solo", () => {
+    expect(run({})).toMatchObject({ bump: "patch", pass: true });
+  });
+
+  it("una historia nueva es minor aunque el commit diga fix", () => {
+    expect(run({ files: [{ path: story, status: "added" }] })).toMatchObject({ bump: "minor", pass: false });
+  });
+
+  it("quitar una historia es major: su dirección deja de existir", () => {
+    expect(run({ files: [{ path: story, status: "removed" }] })).toMatchObject({ bump: "major", pass: false });
+  });
+
+  it("renombrar una historia es major: cambia su dirección", () => {
+    const files = [{ path: "stories/2026-01-02-otro-titulo.md", previousPath: story, status: "renamed" as const }];
+
+    expect(run({ files })).toMatchObject({ bump: "major", pass: false });
+  });
+
+  it("lo que no está entre las rutas que llegan al lector es none, y espera a una persona", () => {
+    const paths = ["stories/2026-01-02-una-historia/notas.txt"];
+
+    expect(
+      run({ commits: [commit("fix: notas", paths)], files: [{ path: paths[0], status: "modified" }] })
+    ).toMatchObject({ bump: "none", pass: false });
+  });
+
+  it("revertir la corrección de una historia es patch", () => {
+    const fix = commit("fix(historias): se corrige una fecha", [story], "", "ccccccc3333");
+
+    expect(
+      run({
+        title: "revert: se corrige una fecha",
+        commits: [commit("revert: se corrige una fecha", [story], "This reverts commit ccccccc3333.", "ddddddd4444")],
+        lookup: (hash) => (fix.hash.startsWith(hash) ? fix : undefined)
+      })
+    ).toMatchObject({ bump: "patch", pass: true });
+  });
+});

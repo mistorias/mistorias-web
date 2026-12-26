@@ -60,6 +60,18 @@ el PR hasta que el check pase, así que la aprobación hace de clic.
 Usa el mismo clasificador que decide la versión (`classifyCommit`), así que la
 regla del merge y la del release no pueden divergir.
 
+**Cada repositorio dice qué llega a quien lee.** Aquí un `.md` es documentación y
+no sube la versión; en mistorias-contenido un `.md` de `stories/` es lo que se
+publica. Quien usa la política desde otro repositorio le pasa sus rutas en variables
+de entorno del script, todas como arreglos JSON de globs:
+
+| Variable | Qué dice | En mistorias-contenido |
+| --- | --- | --- |
+| `POLICY_READER_FACING` | Las únicas rutas que llegan a quien lee; un PR que solo toca otras es `none` | Historias y sus imágenes: corregir una historia es `patch` |
+| `POLICY_MINOR_WHEN_ADDED` | Un archivo nuevo aquí es al menos `minor` | Una historia nueva |
+| `POLICY_MAJOR_WHEN_REMOVED` | Quitar o renombrar un archivo de aquí es `major`, porque su dirección pública deja de existir | Una historia que se quita o cambia de nombre |
+| `POLICY_PROTECTED` | Siempre piden aprobación | Lo que no es una historia |
+
 ### 2. Un revert hereda la subida de lo que revierte, y revertir una funcionalidad es major
 
 Un revert se clasifica por el pie `This reverts commit <hash>`: hereda la subida
