@@ -6,6 +6,11 @@ name: Subir versión
 # el cambio: fusionarlo no publica nada, y el tag que dispara el despliegue
 # lo crea una persona (ver CLAUDE.md, "Who merges to `main` and who tags").
 # Este workflow nunca fusiona ni etiqueta.
+#
+# Si los commits dicen `none`, compara además el sitio del último tag con el de
+# main: si difieren, la versión sube patch (ADR 0041, decisión 5). Compilar
+# ejecuta código de las dependencias, así que va en un job aparte, sin la llave
+# del App ni otro secreto; de él solo sale un sí o un no.
 
 on:
   schedule:
@@ -25,7 +30,92 @@ env:
   BRANCH: version/subir
 
 jobs:
+  calcular:
+    name: Calcular la subida según los commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hay_cambios: ${{ steps.version.outputs.hay_cambios }}
+      comparar: ${{ steps.version.outputs.comparar }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      # Historia completa y tags: la base del cálculo es el último tag v*.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # Falla, y no se abre ningún PR, si un commit que llega a los lectores no
+      # sigue Conventional Commits: ahí la subida no se puede decidir sin adivinar.
+      - name: Calcular la versión siguiente
+        id: version
+        run: node scripts/next-version.ts
+
+  comparar:
+    name: Comparar lo publicado con el último tag
+    needs: calcular
+    if: needs.calcular.outputs.comparar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      cambia: ${{ steps.dist.outputs.cambia }}
+    steps:
+      - name: Checkout de main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: actual
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Checkout del último tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: publicado
+          ref: refs/tags/${{ needs.calcular.outputs.tag }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: actual/.nvmrc
+          package-manager-cache: false
+
+      - name: Install pnpm
+        run: corepack enable
+
+      # /acerca muestra la versión: con la misma en los dos builds, ese número no
+      # cuenta como un cambio del sitio.
+      - name: Build del último tag y de main
+        env:
+          DEPLOY_TARGET: netlify
+          SITE_VERSION: ${{ needs.calcular.outputs.tag }}
+        run: |
+          for lado in publicado actual; do
+            (cd "$lado" && pnpm install --frozen-lockfile && pnpm build)
+          done
+
+      # La lista de archivos que cambian queda en el resumen de la corrida.
+      - name: Comparar los dos dist
+        id: dist
+        run: |
+          node actual/scripts/compare-dist.ts publicado/dist actual/dist dist-comparison.json
+          echo "cambia=$(jq .differs dist-comparison.json)" >> "$GITHUB_OUTPUT"
+
   subir:
+    name: Abrir o actualizar el PR de versión
+    needs: [calcular, comparar]
+    # `!cancelled()` porque "comparar" se salta cuando los commits ya deciden. Si
+    # la comparación falla no se abre el PR: la corrida queda en rojo.
+    if: >-
+      !cancelled() && (needs.calcular.outputs.hay_cambios == 'true' || needs.comparar.outputs.cambia == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -41,9 +131,8 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      # Historia completa y tags: la base del cálculo es el último tag v*.
-      # No hace falta el submódulo de contenido, porque aquí no se construye
-      # el sitio.
+      # Historia completa y tags, como en "calcular". No hace falta el submódulo
+      # de contenido, porque aquí no se construye el sitio.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,11 +155,11 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # Falla, sin abrir PR, si un commit que llega a los lectores no sigue
-      # Conventional Commits: ahí la subida no se puede decidir sin adivinar.
-      - name: Calcular la versión siguiente
+      - name: Escribir la versión siguiente
         id: version
-        run: node scripts/next-version.ts --summary "$RUNNER_TEMP/cuerpo-pr.md"
+        env:
+          SITE_DIFFERS: ${{ needs.comparar.outputs.cambia || 'false' }}
+        run: node scripts/next-version.ts --site-differs "$SITE_DIFFERS" --summary "$RUNNER_TEMP/cuerpo-pr.md"
 
       - name: Verificar que solo cambia la línea de la versión
         if: steps.version.outputs.hay_cambios == 'true'

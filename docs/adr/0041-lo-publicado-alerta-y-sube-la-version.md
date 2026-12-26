@@ -2,8 +2,7 @@
 
 ## Estado
 
-Aceptado. Se implementa por partes, en PRs apilados; hasta la parte 3, la
-política sigue rigiendo como dice el ADR 0039:
+Aceptado e implementado, por partes:
 
 | Parte | Qué entra |
 |---|---|
@@ -54,6 +53,9 @@ como herramienta: se llama al encargado.
 5. **`subir-version` hace la misma comparación**, entre el `dist/` del último tag y
    el de `main`. Si difieren y los commits dicen `none`, la versión sube `patch`:
    un `none` que una persona aprobó y que cambió el sitio sí es una versión nueva.
+   Solo se compara cuando los commits dicen `none`, en un job sin secretos, porque
+   compilar ejecuta código de las dependencias. Los dos builds usan la misma
+   `SITE_VERSION`: `/acerca` muestra la versión, y ese número no es un cambio.
 
 La política espera a las comparaciones cuando las necesita: corre también al
 terminar "Verificación" y, mientras tanto, deja el check en curso. Cómo corre y

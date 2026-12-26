@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" role="img" aria-labelledby="t d">
+<title id="t">Cómo se decide la versión siguiente</title>
+<desc id="d">Cada noche, subir-version mira los commits desde el último tag. Si alguno pide una subida, abre un PR con ella. Si todos dicen none, compila el sitio del tag y el de main en un job sin secretos y los compara. Si son iguales, no hace nada; si difieren, abre un PR que sube patch y avisa que ningún commit lo decía. Una persona aprueba y fusiona el PR, y pone el tag. Si un commit no es convencional o la comparación falla, la corrida queda en rojo y no abre PR.</desc>
+<style>
+:root{--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bg:#F2F5F8;--ink:#14202C;--muted:#566474;--line:#7C8A9A;
+--p:#7B8794;--p-bg:#FFFFFF;--d:#5845C0;--d-bg:#E8E4FA;--ok:#0A6B63;--ok-bg:#DAF1EE;--wait:#1A5FB0;--wait-bg:#DDEBFB;--stop:#B3400C;--stop-bg:#FCE9DD}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1419;--ink:#E7EDF3;--muted:#9AA7B6;--line:#6F7D8D;
+--p:#8592A0;--p-bg:#171E26;--d:#ADA1F6;--d-bg:#29244F;--ok:#62D3C7;--ok-bg:#12302D;--wait:#80B8F3;--wait-bg:#17304F;--stop:#F4A073;--stop-bg:#3A2418}}
+svg{background:var(--bg)}
+.n rect,.n polygon{fill:var(--b);stroke:var(--c);stroke-width:1.5}
+.n text{font:500 11px var(--sans);fill:var(--ink);text-anchor:middle}
+.n.p{--c:var(--p);--b:var(--p-bg)}.n.d{--c:var(--d);--b:var(--d-bg)}.n.ok{--c:var(--ok);--b:var(--ok-bg)}
+.n.wait{--c:var(--wait);--b:var(--wait-bg)}.n.stop{--c:var(--stop);--b:var(--stop-bg)}
+.n.human rect{stroke-width:2.8}
+.n .badge circle{fill:var(--ink);stroke:none}.n .badge path{fill:var(--bg)}
+.arr{fill:none;stroke:var(--line);stroke-width:1.5}.arr.dash{stroke-dasharray:4 3}
+#ah path{fill:var(--line)}
+.lbl{font:500 10.5px var(--sans);fill:var(--muted)}
+.lg{font:500 11px var(--sans);fill:var(--muted)}
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker></defs>
+<g class="n p"><rect x="50.0" y="23.0" width="300" height="44" rx="7"/><text x="200" y="42.0">Cada noche, o a mano: commits</text><text x="200" y="56.0">desde el último tag v*</text></g>
+<path class="arr" d="M200 67 V98" marker-end="url(#ah)"/>
+<g class="n d"><polygon points="200,100.0 340.0,150 200,200.0 60.0,150"/><text x="200" y="147">¿Qué subida piden</text><text x="200" y="161">los commits?</text></g>
+<path class="arr" d="M340 150 H558" marker-end="url(#ah)"/>
+<text class="lbl" x="350" y="142">patch, minor o major</text>
+<g class="n ok"><rect x="560.0" y="128.0" width="280" height="44" rx="7"/><text x="700" y="147.0">PR con esa subida</text><text x="700" y="161.0">y los commits que la deciden</text></g>
+<path class="arr" d="M200 200 V243" marker-end="url(#ah)"/>
+<text class="lbl" x="208" y="222">todos dicen none</text>
+<g class="n p"><rect x="40.0" y="245.0" width="320" height="58" rx="7"/><text x="200" y="264.0">Job sin secretos: compila el sitio del tag</text><text x="200" y="278.0">y el de main con la misma versión</text><text x="200" y="292.0">y compara los dos dist/</text></g>
+<path class="arr" d="M200 303 V338" marker-end="url(#ah)"/>
+<g class="n d"><polygon points="200,340.0 340.0,390 200,440.0 60.0,390"/><text x="200" y="387">¿Cambia</text><text x="200" y="401">lo publicado?</text></g>
+<path class="arr" d="M340 390 H558" marker-end="url(#ah)"/>
+<text class="lbl" x="350" y="382">Sí</text>
+<g class="n stop"><rect x="560.0" y="368.0" width="280" height="44" rx="7"/><text x="700" y="387.0">PR que sube patch y avisa:</text><text x="700" y="401.0">ningún commit decía que llegaba al lector</text></g>
+<path class="arr" d="M200 440 V483" marker-end="url(#ah)"/>
+<text class="lbl" x="208" y="462">No</text>
+<g class="n p"><rect x="90.0" y="485.0" width="220" height="30" rx="7"/><text x="200" y="504.0">No hay versión nueva</text></g>
+<path class="arr" d="M700 172 V251" marker-end="url(#ah)"/>
+<path class="arr" d="M700 368 V299" marker-end="url(#ah)"/>
+<g class="n wait human"><rect x="550.0" y="253.0" width="300" height="44" rx="7"/><text x="700" y="272.0">Una persona aprueba y fusiona el PR,</text><text x="700" y="286.0">y después pone el tag v&lt;versión&gt;</text></g>
+<text class="lg" x="380" y="490">Queda en rojo y no abre ningún PR si un commit que llega</text>
+<text class="lg" x="380" y="506">al lector no es convencional o si falla la comparación.</text>
+</svg>
