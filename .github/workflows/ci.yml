@@ -93,7 +93,11 @@ jobs:
             BASE="$PUSH_BEFORE"
             HEAD="$PUSH_SHA"
           fi
-          ARCHIVOS=$(git diff --name-only --diff-filter=d "$BASE" "$HEAD" -- 'src/**/*.ts' | paste -sd, -)
+          # `--mutate` reemplaza al `mutate` de stryker.config.mjs, así que los
+          # specs de src/lib/ se descartan también aquí. Sin `glob`, `**/` no
+          # calza con un spec que esté directamente en src/lib/.
+          ARCHIVOS=$(git diff --name-only --diff-filter=d "$BASE" "$HEAD" -- \
+            'src/**/*.ts' ':(exclude,glob)src/lib/**/*.spec.ts' | paste -sd, -)
           echo "archivos=$ARCHIVOS" >> "$GITHUB_OUTPUT"
 
       - name: Mutation testing en los archivos modificados
