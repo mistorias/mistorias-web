@@ -94,10 +94,11 @@ cumplen las tres condiciones:
 3. todos sus commits los escribió el bot. Un commit de una persona en la rama
    ya no es "el operario armando la pieza".
 
-El segundo, si es `none`, solo cambia archivos de `tests/`, lo publicado no
-cambia y la mutación de lo que esas pruebas cubren se mantiene o sube. Lo miden
-dos jobs de la CI, "Comparar lo publicado" y "Comparar la mutación", y el check
-espera a que terminen ([ADR 0041](adr/0041-lo-publicado-alerta-y-sube-la-version.md)).
+El segundo, si es `none`, solo cambia tests (los de `tests/` o los
+`src/lib/**/*.spec.ts` que viven junto a su módulo), lo publicado no cambia y la
+mutación de lo que esas pruebas cubren se mantiene o sube. Lo miden dos jobs de
+la CI, "Comparar lo publicado" y "Comparar la mutación", y el check espera a que
+terminen ([ADR 0041](adr/0041-lo-publicado-alerta-y-sube-la-version.md)).
 
 Cualquier otro `none` espera a una persona aunque parezca inofensivo: lo que no
 llega a la lectora (documentos, configuración, workflows) es justo donde viven

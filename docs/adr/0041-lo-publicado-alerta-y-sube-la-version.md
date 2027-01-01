@@ -47,6 +47,13 @@ como herramienta: se llama al encargado.
    Si el puntaje se mantiene o sube y lo publicado no cambia, el PR se fusiona
    solo: un test nuevo agrega red. Si tests y otros archivos cambian juntos, la
    mutación no se compara y decide una persona.
+
+   > Ampliado por el issue #343: también es un test el `src/lib/**/*.spec.ts` que vive
+   > junto a su módulo. Lo decide `isTestFile` (`src/lib/release/version-bump.ts`), la
+   > misma función para la versión, la política y esta comparación. Las rutas
+   > protegidas siguen mandando: el spec de un gate o de `src/lib/content/`,
+   > `release/` o `security/` siempre pide aprobación.
+
 4. **Todo otro `none` pide aprobación**, cambie o no lo publicado. La documentación
    (`docs/**`, todo `*.md`) y los documentos que guían a los agentes pasan además a
    ser rutas protegidas, así que también la piden con cualquier otra subida.

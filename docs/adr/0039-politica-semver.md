@@ -42,7 +42,7 @@ Un PR del bot **espera a una persona** si:
 
 Solo se fusiona sola una subida **`patch`** sin nada de lo anterior.
 
-> Matizado por el ADR 0041: un `none` que solo toca `tests/`, sin cambiar lo
+> Matizado por el ADR 0041: un `none` que solo toca tests, sin cambiar lo
 > publicado y sin bajar la mutación, también se fusiona solo.
 
 **`none` también pide a una persona.** `none` es lo que no llega a los lectores

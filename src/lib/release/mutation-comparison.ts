@@ -4,6 +4,7 @@
 // mantiene o sube (ADR 0041). Es lógica pura: el runner
 // `scripts/compare-mutation.ts` lee los archivos y los reportes de Stryker.
 import path from "node:path/posix";
+import { isTestFile } from "./version-bump.ts";
 
 /** Lee un archivo del repositorio por su ruta relativa; `undefined` si no existe. */
 export type ReadFile = (file: string) => string | undefined;
@@ -15,7 +16,7 @@ const DETECTED = new Set(["Killed", "Timeout"]);
 const UNDETECTED = new Set(["Survived", "NoCoverage"]);
 
 export function onlyTestsChanged(files: readonly string[]): boolean {
-  return files.length > 0 && files.every((file) => file.startsWith("tests/"));
+  return files.length > 0 && files.every(isTestFile);
 }
 
 function importsOf(file: string, source: string): string[] {
@@ -31,7 +32,7 @@ function withTsExtension(file: string): string {
 
 /**
  * Los `.ts` de `src/` que importan los tests dados, directamente o a través de
- * otros archivos de `tests/` (como `tests/support/`). Solo `.ts`, porque es lo
+ * otros archivos de tests (como los de `tests/support/`). Solo `.ts`, porque es lo
  * único que muta Stryker. Ordenados y sin repetir.
  */
 export function sourceFilesReachedBy(testFiles: readonly string[], read: ReadFile): string[] {
@@ -50,10 +51,10 @@ export function sourceFilesReachedBy(testFiles: readonly string[], read: ReadFil
       continue;
     }
     for (const target of importsOf(file, source).map(withTsExtension)) {
-      if (target.startsWith("src/") && target.endsWith(".ts")) {
-        sources.add(target);
-      } else if (target.startsWith("tests/")) {
+      if (isTestFile(target)) {
         pending.push(target);
+      } else if (target.startsWith("src/") && target.endsWith(".ts")) {
+        sources.add(target);
       }
     }
   }

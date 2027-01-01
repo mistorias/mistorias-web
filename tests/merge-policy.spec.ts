@@ -482,6 +482,30 @@ describe("evaluateMergePolicy: lo publicado delata un none mal rotulado (ADR 004
     expect(result.notes).toEqual(["Solo cambia tests, no cambia lo publicado y la mutación de lo que cubren se mantiene o sube."]);
   });
 
+  it("el spec que vive junto a su módulo en src/lib/ cuenta como test", () => {
+    const spec = "src/lib/peterpan.spec.ts";
+    const colocated = {
+      ...noneTests({ dist: same, mutation: kept }),
+      commits: [commit("fix: limpiar pruebas", [spec])],
+      files: [{ path: spec, status: "modified" as const }]
+    };
+    const mixed = { ...colocated, files: [...colocated.files, { path: "netlify.toml", status: "modified" as const }] };
+
+    expect(evaluateMergePolicy(colocated)).toMatchObject({ bump: "none", needsHuman: false, pass: true });
+    expect(evaluateMergePolicy(mixed).reasons[0]).toBe(
+      "Cambia tests junto con otros archivos y la mutación solo se compara en PRs de solo tests: lo revisa una persona."
+    );
+  });
+
+  it("convertir un módulo en spec no es un PR de solo tests: el módulo deja de existir", () => {
+    const files = [{ path: "src/lib/peterpan.spec.ts", previousPath: "src/lib/peterpan.ts", status: "renamed" as const }];
+
+    expect(evaluateMergePolicy({ ...noneTests({ dist: same, mutation: kept }), files })).toMatchObject({
+      needsHuman: true,
+      pass: false
+    });
+  });
+
   it("un none de solo tests que cambia lo publicado también es una alerta", () => {
     const result = evaluateMergePolicy(noneTests({ dist: { state: "done", value: { differs: true, changedFiles: 1 } }, mutation: kept }));
 
@@ -639,6 +663,15 @@ describe("evaluateMergePolicy: un repositorio que publica Markdown", () => {
     expect(
       run({ commits: [commit("fix: notas", paths)], files: [{ path: paths[0], status: "modified" }] })
     ).toMatchObject({ bump: "none", pass: false });
+  });
+
+  it("sus rutas mandan: no hereda de este repositorio qué archivo es un test", () => {
+    const paths = ["src/lib/peterpan.spec.ts"];
+    const config = { protectedPatterns: [], minorWhenAddedPatterns: [], readerFacingPatterns: ["src/lib/**"] };
+
+    expect(
+      run({ commits: [commit("fix: ajuste", paths)], files: [{ path: paths[0], status: "modified" }], config })
+    ).toMatchObject({ bump: "patch", pass: true });
   });
 
   it("revertir la corrección de una historia es patch", () => {

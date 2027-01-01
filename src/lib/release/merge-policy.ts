@@ -11,6 +11,7 @@ import {
   type ReaderFacingTest,
   classifyCommit,
   highestBump,
+  isTestFile,
   revertedHashes
 } from "./version-bump.ts";
 
@@ -216,7 +217,7 @@ function decideNone(comparisons: Comparisons, paths: readonly string[]): NoneDec
     // La nota de "se fusiona solo" vale cuando ya se sabe que lo publicado no cambia.
     return { ...tests, waiting: [...waiting, ...tests.waiting], notes: waiting.length > 0 ? [] : tests.notes };
   }
-  const reason = paths.some((filePath) => filePath.startsWith("tests/"))
+  const reason = paths.some(isTestFile)
     ? "Cambia tests junto con otros archivos y la mutación solo se compara en PRs de solo tests: lo revisa una persona."
     : bumpReasons("none")[0];
   return { reasons: [reason], waiting, notes: [], alert: false };

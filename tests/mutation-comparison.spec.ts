@@ -11,7 +11,12 @@ describe("onlyTestsChanged", () => {
     expect(onlyTestsChanged(["tests/a.spec.ts", "tests/support/b.ts", "tests/fixtures/c.json"])).toBe(true);
   });
 
-  it("basta un archivo fuera de tests/ para que no aplique", () => {
+  it("también cuenta el spec que vive junto a su módulo en src/lib/", () => {
+    expect(onlyTestsChanged(["tests/a.spec.ts", "src/lib/peterpan.spec.ts"])).toBe(true);
+    expect(onlyTestsChanged(["src/lib/peterpan.spec.ts", "src/lib/peterpan.ts"])).toBe(false);
+  });
+
+  it("basta un archivo que no sea un test para que no aplique", () => {
     expect(onlyTestsChanged(["tests/a.spec.ts", "src/lib/a.ts"])).toBe(false);
     expect(onlyTestsChanged(["tests/a.spec.ts", "testsuite.md"])).toBe(false);
   });
@@ -77,6 +82,28 @@ describe("sourceFilesReachedBy", () => {
       "scripts/helper.ts": 'import "../src/lib/helper";'
     };
     expect(sourceFilesReachedBy(["tests/e.spec.ts"], (file) => files[file])).toEqual([]);
+  });
+
+  it("desde un spec junto a su módulo llega al módulo, y a lo que alcanza tests/support", () => {
+    const files: Record<string, string> = {
+      "src/lib/forest/robinhood.spec.ts": [
+        'import { shoot } from "./robinhood";',
+        'import { buildArrow } from "../../../tests/support/arrow";'
+      ].join("\n"),
+      "tests/support/arrow.ts": 'import "../../src/lib/arrow";'
+    };
+    expect(sourceFilesReachedBy(["src/lib/forest/robinhood.spec.ts"], (file) => files[file])).toEqual([
+      "src/lib/arrow.ts",
+      "src/lib/forest/robinhood.ts"
+    ]);
+  });
+
+  it("un spec de src/lib/ no es código que mutar: se siguen sus imports", () => {
+    const files: Record<string, string> = {
+      "tests/f.spec.ts": 'import "../src/lib/peterpan.spec.ts";',
+      "src/lib/peterpan.spec.ts": 'import "./peterpan";'
+    };
+    expect(sourceFilesReachedBy(["tests/f.spec.ts"], (file) => files[file])).toEqual(["src/lib/peterpan.ts"]);
   });
 
   it("no entra en un ciclo si dos archivos de soporte se importan entre sí", () => {
