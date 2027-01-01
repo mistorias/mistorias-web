@@ -40,6 +40,10 @@ sin esa línea, Stryker falla con «no TestRunner plugins were loaded».
 tiene un mutador para ese lenguaje, y `src/lib/` (donde vive casi toda la
 lógica no visual) es TypeScript puro.
 
+> Ampliado por el issue #343: los `src/lib/**/*.spec.ts`, que pueden vivir junto a su
+> módulo, tampoco se mutan. Se descartan en `stryker.config.mjs` y en el `--mutate`
+> que arma `ci.yml` (§3), porque esa opción reemplaza a la configuración.
+
 ### 2. Umbral de 75%, también en el PR
 
 Al principio `thresholds.break` no se definía: un mutante sobreviviente no

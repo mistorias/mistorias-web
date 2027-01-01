@@ -5,7 +5,9 @@ import { coverageConfig } from "./coverage.config";
 export default getViteConfig({
   test: {
     environment: "node",
-    include: ["tests/**/*.spec.ts"],
+    // El test de un módulo de `src/lib/` puede vivir a su lado (issue #343). No hace
+    // falta excluirlo de la cobertura: Vitest no mide lo que calza con `include`.
+    include: ["tests/**/*.spec.ts", "src/lib/**/*.spec.ts"],
     coverage: {
       // Se mide en cada corrida —no solo en CI— para que el resultado del
       // pipeline no sea una sorpresa al abrir el PR.

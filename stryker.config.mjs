@@ -12,7 +12,9 @@ const config = {
   // runner: hay que declararlo explícitamente.
   plugins: ["@stryker-mutator/vitest-runner"],
   testRunner: "vitest",
-  mutate: ["src/**/*.ts"],
+  // Los specs que viven junto a su módulo no se mutan: son la red, no el código
+  // que se pone a prueba. `ci.yml` los descarta también de su `--mutate`.
+  mutate: ["src/**/*.ts", "!src/lib/**/*.spec.ts"],
   // La mayoría de mutantes en este proyecto son estáticos (constantes,
   // schemas Zod evaluados al importar el módulo): sin esto, Stryker corre
   // toda la suite de tests por cada uno en vez de una sola vez.
