@@ -48,7 +48,8 @@ bloqueados sin una excepción (*bypass*) en el ruleset, que no se quiere.
    ejecutan el workflow de la rama base. "Reseña registrada" es un workflow sin
    permisos ni secretos que solo existe para que una reseña dispare la evaluación;
    si un PR lo modifica, lo único que logra es otra evaluación.
-5. **`politica-semver.yml` queda solo como workflow reutilizable** para
+5. **`politica-semver.yml` queda solo como workflow reutilizable** (retirado después:
+   ver "mistorias-contenido" en Consecuencias) para
    mistorias-contenido, sin eventos propios, para que en web no haya un job
    `politica-semver` que pueda quedar omitido.
 
@@ -72,8 +73,12 @@ reemplaza al anterior.
   secretos del repositorio. La fusión queda protegida, pero un bot comprometido
   podría leer un secreto. Se cierra moviendo los secretos delicados a environments
   restringidos a `main`, en un cambio aparte.
-- mistorias-contenido sigue con su propia llamada a la política hasta que adopte el
-  mismo esquema; su workflow escucha `pull_request_review` y tiene el mismo hueco.
+- **mistorias-contenido adoptó el mismo esquema**
+  ([mistorias-contenido#99](https://github.com/mistorias/mistorias-contenido/pull/99)):
+  su propio `evaluar-politica.yml` baja el script de este repositorio fijado por SHA
+  y le pasa sus rutas (ADR 0039, §1). Nadie más usaba el workflow reutilizable, así
+  que se eliminó. Un cambio en la política llega allá cuando se sube ese SHA, a mano:
+  Dependabot no lo mueve.
 
 ## Alternativas descartadas
 

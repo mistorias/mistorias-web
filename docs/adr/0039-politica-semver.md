@@ -19,6 +19,8 @@ ADR 0037 y la CSP, el ADR 0038.
 
 ### 1. Un check requerido, `politica-semver`
 
+> El workflow que lo corre es ahora `evaluar-politica.yml` (ADR 0042).
+
 `.github/workflows/politica-semver.yml` corre `scripts/check-merge-policy.ts`,
 que junta los datos del PR por la API de GitHub y aplica
 `evaluateMergePolicy` (`src/lib/release/merge-policy.ts`). Solo opina sobre PRs
@@ -99,6 +101,9 @@ secreto es la lista de aprobadores (punto 6), que no es una credencial. La revis
 (`pull_request_review`) usa el workflow del PR, pero cambiar `.github/` ya exige
 aprobación, y la persona aprueba viendo ese cambio.
 
+> El workflow reutilizable se retiró: mistorias-contenido tiene su propio
+> `evaluar-politica.yml`, que baja el script fijado por SHA (ADR 0042).
+
 El workflow es reutilizable (`workflow_call`): mistorias-contenido lo llamará
 fijado por SHA y con sus propias rutas protegidas, para que haya una sola
 implementación.
@@ -149,8 +154,8 @@ cualquiera con sesión en GitHub, y GitHub imprime en claro el entorno de cada p
 por eso la lista es un secreto (sale como `***`) y no una variable. Donde el check
 nombra a alguien de la lista, lo enmascara: quedan las dos primeras letras y la
 última, con tres asteriscos en medio sea cual sea el largo (`peterpan` → `pe***n`,
-`ana` → `an***a`); con dos letras o menos, solo la última (`gc` → `***c`). Un
-repositorio que llame al workflow le pasa su propio secreto con el mismo nombre.
+`ana` → `an***a`); con dos letras o menos, solo la última (`gc` → `***c`). Cada
+repositorio que usa la política define su propio secreto con el mismo nombre.
 
 La asociación de la reseña (`MEMBER`) no decide nada: depende de quién pregunta y para
 el token de un workflow una membresía privada no se ve. Se imprime en el log solo para
