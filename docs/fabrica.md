@@ -178,6 +178,20 @@ lo dijera, y la versión sube `patch`
 
 ![Cómo se decide la versión siguiente](subir-version.svg)
 
+## Dónde viven las llaves
+
+Cada credencial está en su propia caja fuerte (un *environment* de GitHub), y
+cada caja solo se abre desde la rama o el tag que le corresponde. Un workflow
+que corre desde otra referencia no la recibe: GitHub detiene el job antes de
+empezar.
+
+![Dónde vive cada credencial y desde dónde se lee](secretos.svg)
+
+La regla y sus razones están en el
+[ADR 0043](adr/0043-los-secretos-viven-en-environments-restringidos.md). Falta mudar
+`CLAUDE_CODE_OAUTH_TOKEN`, que se decide en
+[#344](https://github.com/mistorias/mistorias-web/issues/344).
+
 ## Lo que sostiene la fábrica fuera del código
 
 Estas piezas viven en la configuración de GitHub, no en el repositorio. La
@@ -190,7 +204,9 @@ la corrida siguiente lo nota.
 | --- | --- | --- | --- |
 | Variable `CONTENT_BOT_LOGIN` | Variables del repositorio | Le dice a `politica-semver` quién es el bot | El check queda en rojo en todo PR hasta que lo apruebe una persona |
 | `politica-semver` como check requerido | Ruleset de `main` | Que el auto-merge espere a la política | Falla la corrida de "Actualizar contenido" antes de activar el auto-merge, y el PR queda abierto sin él |
-| Variable `CONTENT_BOT_CLIENT_ID` y secreto `CONTENT_BOT_PRIVATE_KEY` | Variables y secretos del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
+| Variable `CONTENT_BOT_CLIENT_ID` | Variables del repositorio | El bot se autentica como GitHub App, para que sus PR disparen la CI | Falla la corrida del workflow al pedir el token |
+| Environment `bot-contenido`, con el secreto `CONTENT_BOT_PRIVATE_KEY` | Settings → Environments, restringido a la rama `main` | La llave del bot solo llega a corridas desde `main` ([ADR 0043](adr/0043-los-secretos-viven-en-environments-restringidos.md)) | Igual que la fila anterior |
+| Environment `production`, con el secreto `NETLIFY_AUTH_TOKEN` | Settings → Environments, restringido a la rama `main` y a los tags `v*` | El token de Netlify solo llega a un release ([ADR 0043](adr/0043-los-secretos-viven-en-environments-restringidos.md)) | Falla el despliegue a producción; el sitio publicado no cambia |
 | Secreto `POLICY_APPROVERS` | Secretos del repositorio (también en mistorias-contenido) | Quiénes pueden aprobar | El check lo dice: "falta el secreto POLICY_APPROVERS" |
 | *Allow auto-merge* | Settings → General | Que GitHub fusione cuando los checks pasan | Falla la corrida de "Actualizar contenido" y el PR queda abierto |
 | GitHub App "política de Mistorias" | Settings → GitHub Apps, instalado en mistorias-web y mistorias-contenido | Firma el check y abre los issues de alerta ([ADR 0042](adr/0042-el-check-de-la-politica-lo-firma-un-app-propio.md)) | Falla `evaluar-politica` al pedir el token, y el check queda sin publicar: los PR del bot no se fusionan |

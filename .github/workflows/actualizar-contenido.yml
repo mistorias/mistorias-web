@@ -28,6 +28,8 @@ jobs:
   actualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # La llave del App vive en este environment, que solo admite main (ADR 0043).
+    environment: bot-contenido
     steps:
       # Un token de GitHub App de vida corta (1 hora) en vez de GITHUB_TOKEN:
       # con GITHUB_TOKEN el PR se abre, pero GitHub no dispara los workflows

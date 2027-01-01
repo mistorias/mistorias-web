@@ -118,6 +118,8 @@ jobs:
       !cancelled() && (needs.calcular.outputs.hay_cambios == 'true' || needs.comparar.outputs.cambia == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # La llave del App vive en este environment, que solo admite main (ADR 0043).
+    environment: bot-contenido
     steps:
       # El mismo App que actualizar-contenido.yml, por la misma razón: con
       # GITHUB_TOKEN el PR se abre, pero GitHub no corre la CI sobre él.
