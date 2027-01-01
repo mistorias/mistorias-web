@@ -12,6 +12,10 @@ export type Commit = {
   paths: string[];
 };
 
+// Dónde vive un test: en `tests/`, o junto al módulo de `src/lib/` que prueba.
+// Solo `src/lib/`: en `src/pages/` Astro convierte en ruta cada `.ts`.
+const TEST_PATHS: readonly RegExp[] = [/^tests\//, /^src\/lib\/.+\.spec\.ts$/];
+
 // Rutas que no cambian nada de lo que ven las lectoras y los lectores:
 // documentación, automatización de GitHub, agentes de IA, tests y tooling de
 // desarrollo. Un commit que solo toca estas rutas no sube la versión, sea cual
@@ -20,7 +24,7 @@ const IGNORED_PATHS: readonly RegExp[] = [
   /^docs\//,
   /^\.github\//,
   /^\.claude\//,
-  /^tests\//,
+  ...TEST_PATHS,
   /^\.devcontainer\//,
   /^stryker\.config\./,
   /\.md$/
@@ -48,6 +52,15 @@ export type CommitLookup = (hash: string) => Commit | undefined;
 /** Los hashes que un commit declara revertir (pie `This reverts commit <hash>`). */
 export function revertedHashes(body: string): string[] {
   return [...body.matchAll(REVERTS_COMMIT)].map((match) => match[1].toLowerCase());
+}
+
+/**
+ * ¿Es un test de este repositorio, o un archivo de apoyo de los tests? La versión,
+ * la política y la comparación de la mutación preguntan aquí: si cada una tuviera
+ * su regla, un mismo PR podría ser "de solo tests" para una y no para otra.
+ */
+export function isTestFile(filePath: string): boolean {
+  return TEST_PATHS.some((pattern) => pattern.test(filePath));
 }
 
 /** ¿Esta ruta llega a quien lee? Cada repositorio publica cosas distintas. */

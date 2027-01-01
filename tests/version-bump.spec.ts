@@ -8,6 +8,7 @@ import {
   describeCountedCommits,
   highestBump,
   isReaderFacing,
+  isTestFile,
   needsSiteComparison,
   nextVersion,
   parseGitLog,
@@ -20,12 +21,39 @@ function commit(subject: string, paths: string[] = ["src/pages/index.astro"], bo
   return { hash: "abc1234def", subject, body, paths };
 }
 
+describe("isTestFile", () => {
+  it.each([
+    ["tests/peterpan.spec.ts"],
+    ["tests/support/hook.ts"],
+    ["tests/fixtures/tinkerbell.json"],
+    ["src/lib/peterpan.spec.ts"],
+    ["src/lib/forest/robinhood.spec.ts"]
+  ])("%s es un test", (filePath) => {
+    expect(isTestFile(filePath)).toBe(true);
+  });
+
+  it.each([
+    ["src/lib/peterpan.ts"],
+    ["src/lib/peterpan-spec.ts"],
+    ["src/lib/peterpan.spec.ts.json"],
+    ["src/lib/.spec.ts"],
+    ["src/pages/peterpan.spec.ts"],
+    ["src/library/peterpan.spec.ts"],
+    ["content/src/lib/peterpan.spec.ts"],
+    ["testsuite.md"],
+    ["src/tests/peterpan.ts"]
+  ])("%s no es un test", (filePath) => {
+    expect(isTestFile(filePath)).toBe(false);
+  });
+});
+
 describe("isReaderFacing", () => {
   it.each([
     ["docs/STANDARDS.md"],
     [".github/workflows/ci.yml"],
     [".claude/settings.json"],
     ["tests/routes.spec.ts"],
+    ["src/lib/peterpan.spec.ts"],
     ["README.md"],
     ["src/lib/content/CLAUDE.md"],
     [".devcontainer/devcontainer.json"],
